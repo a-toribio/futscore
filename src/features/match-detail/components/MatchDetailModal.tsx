@@ -14,7 +14,7 @@ import { MatchInfoTab } from './MatchInfoTab'
 import { MatchLineupsTab } from './MatchLineupsTab'
 import { MatchStatsTab } from './MatchStatsTab'
 import { TodopelotaPlayerModal } from './TodopelotaPlayerModal'
-import { getTodopelotaChannelForMatch, type TodopelotaChannel } from '@/services/real/todopelota'
+import { getTodopelotaChannelsForMatch, type TodopelotaChannel } from '@/services/real/todopelota'
 
 type DetailTab = 'events' | 'stats' | 'lineups' | 'h2h' | 'info'
 
@@ -41,34 +41,27 @@ export function MatchDetailModal({
   const { data: h2hData, isPending: isH2hPending } = useHeadToHead(match)
 
   // Estado para el reproductor de TodoPelota
-  const [tpChannel, setTpChannel] = useState<TodopelotaChannel | null>(null)
+  const [tpChannels, setTpChannels] = useState<TodopelotaChannel[]>([])
   const [tpLoading, setTpLoading] = useState(false)
   const [showPlayer, setShowPlayer] = useState(false)
 
-  // Buscar canal en directo al abrir o cambiar de partido
+  // Buscar canales en directo al abrir o cambiar de partido
   useEffect(() => {
-    if (!match || match.status === 'finished') {
-      setTpChannel(null)
-      setTpLoading(false)
-      setShowPlayer(false)
-      return
-    }
-
     let cancelled = false
     setTpLoading(true)
-    setTpChannel(null)
+    setTpChannels([])
     setShowPlayer(false)
 
-    getTodopelotaChannelForMatch(match)
-      .then((channel) => {
+    getTodopelotaChannelsForMatch(match)
+      .then((channels) => {
         if (!cancelled) {
-          setTpChannel(channel)
+          setTpChannels(channels)
           setTpLoading(false)
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setTpChannel(null)
+          setTpChannels([])
           setTpLoading(false)
         }
       })
@@ -154,7 +147,7 @@ export function MatchDetailModal({
 
             <div className="flex shrink-0 items-center gap-2">
               {/* Botón verde Reproducir: solo visible si el partido está disponible en TodoPelota */}
-              {tpChannel && !tpLoading && (
+              {tpChannels.length > 0 && !tpLoading && (
                 <button
                   type="button"
                   onClick={() => setShowPlayer(true)}
@@ -383,12 +376,12 @@ export function MatchDetailModal({
         </div>
       </div>
 
-      {/* Modal del reproductor integrado (solo se monta si existe canal) */}
-      {tpChannel && (
+      {/* Modal del reproductor integrado (solo se monta si existen canales) */}
+      {tpChannels.length > 0 && (
         <TodopelotaPlayerModal
           isOpen={showPlayer}
           onClose={() => setShowPlayer(false)}
-          channel={tpChannel}
+          channels={tpChannels}
           matchTitle={`${match.homeTeam.name} vs ${match.awayTeam.name}`}
         />
       )}

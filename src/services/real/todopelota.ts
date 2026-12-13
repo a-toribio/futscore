@@ -13,17 +13,22 @@ export interface TodopelotaEvent {
   canales: TodopelotaChannel[]
 }
 
-const TODOPELOTA_PROXY_URL = import.meta.env.VITE_TODOPELOTA_PROXY_URL
+const TODOPELOTA_PROXY_URL = (import.meta.env.VITE_TODOPELOTA_PROXY_URL as string | undefined)
+  ?.trim()
+  .replace(/\/+$/, '')
+
 const TODOPELOTA_SCRIPT_ENDPOINTS = [
-  'https://todopelota.ad/eventos.js',
   'https://todopelota.sbs/eventos.js',
+  'https://todopelota.ad/eventos.js',
 ]
 
 let eventosCache: { data: TodopelotaEvent[]; timestamp: number } | null = null
 const CACHE_TTL_MS = 3 * 60 * 1000 // 3 minutos
 
+export const hasTodopelotaProxy = Boolean(TODOPELOTA_PROXY_URL)
+
 /**
- * Obtiene EVENTOS_DATA desde todopelota.ad / todopelota.sbs (o proxy configurado)
+ * Obtiene EVENTOS_DATA desde el Worker proxy (si está configurado) o directamente desde TodoPelota
  */
 export async function fetchTodopelotaEvents(): Promise<TodopelotaEvent[]> {
   const now = Date.now()
@@ -34,7 +39,7 @@ export async function fetchTodopelotaEvents(): Promise<TodopelotaEvent[]> {
 
   if (TODOPELOTA_PROXY_URL) {
     try {
-      const response = await fetch(TODOPELOTA_PROXY_URL)
+      const response = await fetch(`${TODOPELOTA_PROXY_URL}/eventos`)
 
       if (response.ok) {
         const events = parseTodopelotaResponse(await response.text())
@@ -44,7 +49,7 @@ export async function fetchTodopelotaEvents(): Promise<TodopelotaEvent[]> {
         }
       }
     } catch {
-      // Intentar cargar los scripts directamente, sin fetch cross-origin
+      // Fallback a carga directa si el proxy falla
     }
   }
 
@@ -157,9 +162,6 @@ function loadTodopelotaScript(endpoint: string): Promise<TodopelotaEvent[]> {
   })
 }
 
-/**
- * Convierte el literal JS de EVENTOS_DATA a JSON válido sin corromper ':' dentro de strings
- */
 function parseEventosJS(jsContent: string): unknown {
   try {
     const match = jsContent.match(/const\s+EVENTOS_DATA\s*=\s*(\[[\s\S]*?\]);?\s*(?:\n|$)/)
@@ -194,27 +196,52 @@ function parseEventosJS(jsContent: string): unknown {
 }
 
 /**
- * Decodifica la URL Base64 URL-safe del parámetro ?r=
+ * Extrae y decodifica la URL limpia del canal (devuelve '' si el canal está vacío)
  */
-export function decodeTodopelotaUrl(encodedUrl: string): string {
+export function decodeRawTodopelotaUrl(encodedUrl: string): string {
   try {
-    if (/^https?:\/\//i.test(encodedUrl) && !encodedUrl.includes('?r=')) {
-      return encodedUrl
+    let rawResult = encodedUrl.trim()
+    if (!rawResult) return ''
+
+    if (rawResult.includes('?r=') || rawResult.includes('&r=')) {
+      const url = new URL(rawResult, 'https://todopelota.sbs')
+      const encoded = url.searchParams.get('r')?.trim()
+      if (!encoded) return ''
+
+      const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/')
+      const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
+      const binary = atob(padded)
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0))
+      rawResult = new TextDecoder().decode(bytes).trim()
     }
 
-    const url = new URL(encodedUrl, 'https://todopelota.ad')
-    const encoded = url.searchParams.get('r')
-    if (!encoded) return ''
+    if (!rawResult) return ''
 
-    const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/')
-    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
-    const binary = atob(padded)
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0))
-    return new TextDecoder().decode(bytes)
-  } catch (error) {
-    console.error('[Todopelota] Error decoding URL:', error)
+    const resolved = new URL(rawResult, 'https://todopelota.sbs')
+    // Descartar enlaces vacíos que apuntan de vuelta a eventos.html sin stream
+    if (resolved.pathname.endsWith('/eventos.html') && !resolved.searchParams.get('r')) {
+      return ''
+    }
+
+    return resolved.href
+  } catch {
     return ''
   }
+}
+
+/**
+ * Devuelve la URL directa del reproductor (para conservar Origin/Referer y DRM)
+ * o a través del Worker proxy si se solicita explícitamente
+ */
+export function decodeTodopelotaUrl(encodedUrl: string, useProxy = false): string {
+  const resolvedUrl = decodeRawTodopelotaUrl(encodedUrl)
+  if (!resolvedUrl) return ''
+
+  if (useProxy && TODOPELOTA_PROXY_URL) {
+    return `${TODOPELOTA_PROXY_URL}/embed?url=${encodeURIComponent(resolvedUrl)}`
+  }
+
+  return resolvedUrl
 }
 
 const CLUB_NOISE_WORDS = new Set([
@@ -287,17 +314,15 @@ function teamNamesMatch(
 export function matchTodopelotaEvent(
   match: Match,
   evento: TodopelotaEvent,
-): { matched: boolean; channel?: TodopelotaChannel } {
-  if (match.status === 'finished') return { matched: false }
-
+): { matched: boolean; channels: TodopelotaChannel[] } {
   const kickoffDate = new Date(match.kickoff)
-  if (Number.isNaN(kickoffDate.getTime())) return { matched: false }
+  if (Number.isNaN(kickoffDate.getTime())) return { matched: false, channels: [] }
 
   const hoursFromNow = Math.abs(Date.now() - kickoffDate.getTime()) / (1000 * 60 * 60)
-  if (hoursFromNow > 18) return { matched: false }
+  if (hoursFromNow > 24) return { matched: false, channels: [] }
 
   const tpTeams = extractTeamsFromTodopelotaTitle(evento.titulo)
-  if (!tpTeams) return { matched: false }
+  if (!tpTeams) return { matched: false, channels: [] }
 
   const appHome = normalizeTeamName(match.homeTeam.name)
   const appAway = normalizeTeamName(match.awayTeam.name)
@@ -316,14 +341,13 @@ export function matchTodopelotaEvent(
     teamNamesMatch(appAway, appAwayTokens, tpTeams.home, tpTeams.homeTokens)
 
   if (!exactDirect && !exactSwapped && !fuzzyDirect && !fuzzySwapped) {
-    return { matched: false }
+    return { matched: false, channels: [] }
   }
 
   if (/^\d{1,2}:\d{2}$/.test(evento.hora.trim())) {
     const [tpHour, tpMin] = evento.hora.trim().split(':').map(Number)
-    if (tpHour > 23 || tpMin > 59) return { matched: false }
+    if (tpHour > 23 || tpMin > 59) return { matched: false, channels: [] }
 
-    // EVENTOS_DATA uses a fixed UTC+1 reference; the website adjusts it for each visitor.
     const eventDate = new Date(kickoffDate.getTime() + 60 * 60 * 1000)
     const eventTimestamp =
       Date.UTC(
@@ -336,38 +360,46 @@ export function matchTodopelotaEvent(
       60 * 60 * 1000
     const diffMin = Math.abs(kickoffDate.getTime() - eventTimestamp) / (1000 * 60)
     const tolerance = exactDirect || exactSwapped ? 90 : 60
-    if (diffMin > tolerance) return { matched: false }
+    if (diffMin > tolerance) return { matched: false, channels: [] }
   }
 
-  const bestChannel = selectBestChannel(evento.canales)
-  return { matched: Boolean(bestChannel), channel: bestChannel }
+  const sorted = sortChannels(evento.canales)
+  return { matched: sorted.length > 0, channels: sorted }
 }
 
-function selectBestChannel(canales: TodopelotaChannel[]): TodopelotaChannel | undefined {
-  if (!canales || canales.length === 0) return undefined
+function sortChannels(canales: TodopelotaChannel[]): TodopelotaChannel[] {
+  if (!canales || canales.length === 0) return []
 
-  const scored = canales.map((c, i) => ({
-    channel: c,
-    score:
-      (c.nombre.toLowerCase().includes('recomendado') ? 100 : 0) +
-      (c.calidad?.includes('1080') ? 50 : 0) +
-      (c.calidad?.includes('720') ? 25 : 0) +
-      (canales.length - i),
-  }))
+  // Filtrar canales sin URL válida (evita "Falta el canal")
+  const validChannels = canales.filter((c) => Boolean(decodeRawTodopelotaUrl(c.url)))
 
-  scored.sort((a, b) => b.score - a.score)
-  return scored[0].channel
+  return validChannels
+    .map((c, i) => ({
+      channel: c,
+      score:
+        (c.nombre.toLowerCase().includes('recomendado') ? 100 : 0) +
+        (c.calidad?.includes('1080') ? 50 : 0) +
+        (c.calidad?.includes('720') ? 25 : 0) +
+        (validChannels.length - i),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .map((item) => item.channel)
 }
 
-export async function getTodopelotaChannelForMatch(match: Match): Promise<TodopelotaChannel | null> {
+export async function getTodopelotaChannelsForMatch(match: Match): Promise<TodopelotaChannel[]> {
   const events = await fetchTodopelotaEvents()
 
   for (const evento of events) {
-    const { matched, channel } = matchTodopelotaEvent(match, evento)
-    if (matched && channel) {
-      return channel
+    const { matched, channels } = matchTodopelotaEvent(match, evento)
+    if (matched && channels.length > 0) {
+      return channels
     }
   }
 
-  return null
+  return []
+}
+
+export async function getTodopelotaChannelForMatch(match: Match): Promise<TodopelotaChannel | null> {
+  const channels = await getTodopelotaChannelsForMatch(match)
+  return channels[0] ?? null
 }

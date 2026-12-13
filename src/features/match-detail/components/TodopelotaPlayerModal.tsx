@@ -1,64 +1,74 @@
+import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
-import { decodeTodopelotaUrl, type TodopelotaChannel } from '@/services/real/todopelota'
+import {
+  decodeRawTodopelotaUrl,
+  decodeTodopelotaUrl,
+  hasTodopelotaProxy,
+  type TodopelotaChannel,
+} from '@/services/real/todopelota'
 
 interface TodopelotaPlayerModalProps {
   isOpen: boolean
   onClose: () => void
-  channel: TodopelotaChannel
+  channels: TodopelotaChannel[]
   matchTitle: string
 }
 
 export function TodopelotaPlayerModal({
   isOpen,
   onClose,
-  channel,
+  channels,
   matchTitle,
 }: TodopelotaPlayerModalProps) {
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [useProxy, setUseProxy] = useState(false)
+  const [reloadCount, setReloadCount] = useState(0)
   const [streamUrl, setStreamUrl] = useState<string>('')
+  const [directUrl, setDirectUrl] = useState<string>('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const iframeRef = useRef<HTMLIFrameElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // Decodificar URL al abrir o cambiar de canal
+  const activeChannel = channels[selectedIndex] ?? channels[0]
+
   useEffect(() => {
-    if (!isOpen) return
+    if (isOpen) {
+      setSelectedIndex(0)
+      setUseProxy(false)
+      setReloadCount(0)
+    }
+  }, [isOpen, channels])
+
+  useEffect(() => {
+    if (!isOpen || !activeChannel) return
 
     setIsLoading(true)
     setError(null)
-    const decoded = decodeTodopelotaUrl(channel.url)
+    const raw = decodeRawTodopelotaUrl(activeChannel.url)
+    const resolved = decodeTodopelotaUrl(activeChannel.url, useProxy)
 
-    if (decoded) {
-      setStreamUrl(decoded)
+    if (resolved) {
+      setDirectUrl(raw)
+      setStreamUrl(resolved)
     } else {
+      setDirectUrl('')
       setStreamUrl('')
-      setError('No se pudo decodificar la URL del stream')
+      setError('Este canal no tiene señal asignada todavía. Prueba otra opción arriba.')
       setIsLoading(false)
     }
-  }, [isOpen, channel.url])
+  }, [isOpen, activeChannel, useProxy])
 
-  // Fallback por si el iframe externo tarda en disparar onLoad
   useEffect(() => {
     if (!isOpen || !streamUrl || !isLoading) return
-    const timer = window.setTimeout(() => setIsLoading(false), 7000)
+    const timer = window.setTimeout(() => setIsLoading(false), 6000)
     return () => window.clearTimeout(timer)
-  }, [isOpen, streamUrl, isLoading])
-
-  const handleIframeLoad = () => {
-    setIsLoading(false)
-  }
+  }, [isOpen, streamUrl, isLoading, reloadCount])
 
   const handleReload = () => {
-    if (!iframeRef.current || !streamUrl) return
+    if (!streamUrl) return
     setIsLoading(true)
     setError(null)
-    const current = streamUrl
-    iframeRef.current.src = 'about:blank'
-    requestAnimationFrame(() => {
-      if (iframeRef.current) {
-        iframeRef.current.src = current
-      }
-    })
+    setReloadCount((c) => c + 1)
   }
 
   const handleFullscreen = () => {
@@ -70,7 +80,6 @@ export function TodopelotaPlayerModal({
     }
   }
 
-  // Cerrar con Escape
   useEffect(() => {
     if (!isOpen) return
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -83,7 +92,7 @@ export function TodopelotaPlayerModal({
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [isOpen, onClose])
 
-  if (!isOpen) return null
+  if (!isOpen || !activeChannel) return null
 
   return (
     <div
@@ -92,12 +101,7 @@ export function TodopelotaPlayerModal({
       aria-labelledby="player-title"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-sm p-2 sm:p-4"
     >
-      {/* Overlay para cerrar */}
-      <div
-        className="absolute inset-0"
-        aria-hidden="true"
-        onClick={onClose}
-      />
+      <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
 
       <div className="relative flex w-full max-w-5xl max-h-[95vh] flex-col overflow-hidden rounded-xl border border-gray-800 bg-black shadow-2xl">
         {/* Header */}
@@ -110,18 +114,50 @@ export function TodopelotaPlayerModal({
             <h2 id="player-title" className="truncate font-semibold text-white text-sm sm:text-base">
               {matchTitle}
             </h2>
-            {channel.calidad && (
+            {activeChannel.calidad && (
               <span className="hidden sm:inline-block shrink-0 rounded border border-green-500/30 bg-green-600/20 px-2 py-0.5 text-xs text-green-400">
-                {channel.calidad}
+                {activeChannel.calidad}
               </span>
             )}
-            <span className="hidden md:inline text-xs text-gray-500">·</span>
-            <span className="hidden md:inline truncate max-w-[200px] text-xs text-gray-400">
-              {channel.nombre}
-            </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {hasTodopelotaProxy && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUseProxy((prev) => !prev)
+                  setReloadCount(0)
+                }}
+                className={clsx(
+                  'h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors cursor-pointer',
+                  useProxy
+                    ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                    : 'border-gray-700 bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white',
+                )}
+                title="Cambiar entre conexión directa (recomendada para DRM) y proxy Cloudflare"
+              >
+                {useProxy ? 'Modo: Proxy' : 'Modo: Directo'}
+              </button>
+            )}
+
+            {directUrl && (
+              <a
+                href={directUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex size-8 items-center justify-center rounded-lg border border-gray-700 bg-gray-800 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"
+                aria-label="Abrir señal en pestaña nueva"
+                title="Abrir señal en pestaña nueva"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <polyline points="15 3 21 3 21 9" />
+                  <line x1="10" y1="14" x2="21" y2="3" />
+                </svg>
+              </a>
+            )}
+
             <button
               type="button"
               onClick={handleReload}
@@ -166,6 +202,34 @@ export function TodopelotaPlayerModal({
           </div>
         </div>
 
+        {/* Selector de canales */}
+        {channels.length > 1 && (
+          <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-gray-800 bg-gray-900/90 px-4 py-2 [scrollbar-width:none]">
+            <span className="shrink-0 text-[11px] font-medium text-gray-400 mr-1">
+              Señal:
+            </span>
+            {channels.map((ch, idx) => (
+              <button
+                key={`${ch.nombre}-${idx}`}
+                type="button"
+                onClick={() => {
+                  setSelectedIndex(idx)
+                  setReloadCount(0)
+                }}
+                className={clsx(
+                  'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+                  idx === selectedIndex
+                    ? 'bg-green-600 text-white shadow-sm'
+                    : 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white',
+                )}
+              >
+                {ch.nombre}
+                {ch.calidad ? ` (${ch.calidad})` : ''}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Área del reproductor */}
         <div
           ref={containerRef}
@@ -178,40 +242,33 @@ export function TodopelotaPlayerModal({
                 <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
                 <path d="M12 2a10 10 0 0 1 10 10" strokeLinecap="round" />
               </svg>
-              <p className="text-sm text-gray-300">Cargando señal...</p>
+              <p className="text-sm text-gray-300">Cargando {activeChannel.nombre}...</p>
             </div>
           )}
 
           {error && (
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-red-500">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
-              </svg>
               <p className="text-sm text-red-400">{error}</p>
               <button
                 type="button"
                 onClick={handleReload}
-                className="mt-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-500 cursor-pointer"
+                className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-500 cursor-pointer"
               >
                 Reintentar
               </button>
             </div>
           )}
 
-          {/* El iframe se monta directamente para que pueda disparar onLoad; sandbox bloquea popups y redirecciones */}
+          {/* Sin sandbox para que funcionen las licencias DRM (error 232403) y el Referer original */}
           {streamUrl && !error && (
             <iframe
-              ref={iframeRef}
+              key={`${streamUrl}-${reloadCount}`}
               src={streamUrl}
-              title={`Reproductor en directo: ${matchTitle}`}
+              title={`Reproductor en directo: ${matchTitle} - ${activeChannel.nombre}`}
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
               allowFullScreen
-              referrerPolicy="no-referrer"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
               className="absolute inset-0 h-full w-full border-0"
-              onLoad={handleIframeLoad}
+              onLoad={() => setIsLoading(false)}
             />
           )}
         </div>
