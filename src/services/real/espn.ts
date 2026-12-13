@@ -684,6 +684,37 @@ function classifyZone(
     return { zone: 'none' }
   }
 
+  // Serie B italiana: ascenso directo, playoff de ascenso y descenso.
+  if (leagueId === 'serieb') {
+    if (rank <= 2) {
+      return { zone: 'promotion', label: 'Ascenso directo a Serie A' }
+    }
+    if (rank <= 8) {
+      return { zone: 'europa', label: 'Playoffs de ascenso' }
+    }
+    if (totalRows >= 18 && rank > totalRows - 2) {
+      return { zone: 'relegation', label: 'Descenso a Serie C' }
+    }
+    return { zone: 'none' }
+  }
+
+  // 2. Bundesliga: los puestos 1-2 ascienden, el 3º y el 16º disputan promoción/descenso.
+  if (leagueId === 'bundesliga2') {
+    if (rank <= 2) {
+      return { zone: 'promotion', label: 'Ascenso directo a Bundesliga' }
+    }
+    if (rank === 3) {
+      return { zone: 'europa', label: 'Promoción de ascenso' }
+    }
+    if (totalRows >= 16 && rank === totalRows - 2) {
+      return { zone: 'europa', label: 'Promoción de permanencia' }
+    }
+    if (totalRows >= 16 && rank > totalRows - 2) {
+      return { zone: 'relegation', label: 'Descenso a 3. Liga' }
+    }
+    return { zone: 'none' }
+  }
+
   // 3. Grandes ligas europeas (LaLiga, Premier, Serie A, Bundesliga, Ligue 1)
   if (
     leagueId === 'laliga' ||

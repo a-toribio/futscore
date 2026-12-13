@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { getRfefMatchDetail, parseFutbolmeTournamentHtml, RFEF_GROUPS_BY_LEAGUE } from '@/services/real/rfef'
+import {
+  fetchRfefMatchesByDate,
+  getRfefMatchDetail,
+  parseFutbolmeTournamentHtml,
+  RFEF_GROUPS_BY_LEAGUE,
+} from '@/services/real/rfef'
 import { fetchRfefExtraDetail, parseBetsapiCards, parseBetsapiStats } from '@/services/real/futbolmeApi'
 import type { Match } from '@/types'
 
@@ -16,6 +21,24 @@ const match = {
 } as Match
 
 describe('detalle de partidos RFEF (futbolme)', () => {
+  it('incluye los partidos diarios de todos los grupos de 3ª RFEF', async () => {
+    const requestedUrls: string[] = []
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      requestedUrls.push(url)
+      const html = url.includes('/3066/')
+        ? '<div class="cajaPartido"><meta itemprop="name" content="CD Torrijos - CD Toledo"><meta itemprop="startDate" content="2026-12-13T16:00:00Z"></div>'
+        : '<div class="cajaPartido"></div>'
+      return new Response(html)
+    }) as typeof fetch
+
+    const matches = await fetchRfefMatchesByDate('tercera_rfef', '2026-12-13', fetchFn)
+
+    expect(requestedUrls).toHaveLength(18)
+    expect(requestedUrls.some((url) => url.includes('/3066/'))).toBe(true)
+    expect(matches.some((item) => item.homeTeam.name === 'CD Torrijos')).toBe(true)
+  })
+
   it('convierte tarjetas por equipo', () => {
     const cards = parseBetsapiCards(SAMPLE.results[0].events, 'Ponferradina', match)
     expect(cards.length).toBeGreaterThan(0)

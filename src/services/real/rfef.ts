@@ -639,16 +639,8 @@ export async function fetchRfefMatchesByDate(
   const groups = getRfefGroups(leagueId)
   if (groups.length === 0) return []
 
-  // Para 1ª RFEF (2 grupos) y 2ª RFEF (5 grupos) consultamos todos los grupos.
-  // Para 3ª RFEF (18 grupos) en la portada diaria consultamos los primeros 6 grupos más cualquier otro ya en caché,
-  // manteniendo tiempos de respuesta instantáneos; al abrir la liga están disponibles los 18 grupos.
-  const targetGroups =
-    leagueId === 'tercera_rfef'
-      ? groups.filter((g, idx) => idx < 6 || groupBundleCache.has(`${leagueId}:${g.code}`))
-      : groups
-
   const results = await Promise.allSettled(
-    targetGroups.map((g) => loadGroupBundle(leagueId, g, fetchFn)),
+    groups.map((g) => loadGroupBundle(leagueId, g, fetchFn)),
   )
 
   const matchesForDate: Match[] = []

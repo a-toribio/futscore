@@ -424,6 +424,36 @@ describe('mapEspnStandings', () => {
     expect(result.rows[18].zone).toBe('relegation')
     expect(result.rows[21].zone).toBe('relegation')
   })
+
+  it('clasifica ascensos y descensos de Serie B y 2. Bundesliga', () => {
+    const makeEntries = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        team: { id: String(i + 1), displayName: `Club ${i + 1}` },
+        stats: [
+          { name: 'rank', displayValue: String(i + 1) },
+          { name: 'points', displayValue: String(count - i) },
+        ],
+      }))
+
+    const serieB = mapEspnStandings({ children: [{ standings: { entries: makeEntries(20) } }] }, 'serieb')
+    expect(serieB.rows[0].zone).toBe('promotion')
+    expect(serieB.rows[1].zone).toBe('promotion')
+    expect(serieB.rows[2].zone).toBe('europa')
+    expect(serieB.rows[7].zone).toBe('europa')
+    expect(serieB.rows[18].zone).toBe('relegation')
+    expect(serieB.rows[19].zone).toBe('relegation')
+
+    const bundesliga2 = mapEspnStandings(
+      { children: [{ standings: { entries: makeEntries(18) } }] },
+      'bundesliga2',
+    )
+    expect(bundesliga2.rows[0].zone).toBe('promotion')
+    expect(bundesliga2.rows[1].zone).toBe('promotion')
+    expect(bundesliga2.rows[2].zone).toBe('europa')
+    expect(bundesliga2.rows[15].zone).toBe('europa')
+    expect(bundesliga2.rows[16].zone).toBe('relegation')
+    expect(bundesliga2.rows[17].zone).toBe('relegation')
+  })
 })
 
 describe('resolveSpanishTeamCrest y escudos reales en Copa del Rey / RFEF', () => {

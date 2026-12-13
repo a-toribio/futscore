@@ -3,7 +3,7 @@
 Aplicación web en español para seguir partidos de fútbol en directo, alineaciones tácticas sobre el campo, clasificaciones, clubes, selecciones nacionales y fichas completas de jugadores.
 
 ## Características principales
-- **Resultados en vivo y por fechas:** Seguimiento de las principales ligas europeas (LaLiga, 2ª División, 1ª/2ª/3ª RFEF, Premier League hasta League Two, Serie A, Bundesliga, Ligue 1), copas, Champions/Europa/Conference League y competiciones de selecciones nacionales (Mundial FIFA, Eurocopa, Nations League, Copa América, Clasificatorios).
+- **Resultados en vivo y por fechas:** Seguimiento de las principales ligas europeas (LaLiga, Premier League, Serie A y B, Bundesliga y 2. Bundesliga, Ligue 1, Primeira Liga, Super League griega, Süper Lig, Belgian Pro League, Bundesliga austríaca y Super League suiza), divisiones inglesas hasta League Two, 1ª/2ª/3ª RFEF, copas, Champions/Europa/Conference League y competiciones de selecciones nacionales (Mundial FIFA, Eurocopa, Nations League, Copa América, Clasificatorios).
 - **Alineaciones tácticas interactivas:** Campo de fútbol visual con distribución exacta por líneas y bandas según demarcación y retratos oficiales de jugadores.
 - **Fichas completas:**
   - **Clubes y Selecciones Nacionales:** Historia, estadio/sede, palmarés, convocatoria/plantilla, calendario pasado y futuro.
@@ -50,4 +50,3 @@ El proyecto incluye configuración nativa de **Capacitor** para Android en [`and
   npm run cap:sync
   npm run cap:open
   ```
-

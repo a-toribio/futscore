@@ -242,6 +242,37 @@ describe('Catálogo y retransmisiones de ligas inglesas inferiores', () => {
   })
 })
 
+describe('Ligas europeas añadidas al catálogo', () => {
+  it('incluye las primeras divisiones portuguesa, griega, turca, belga, austriaca y suiza', () => {
+    const competitions = [
+      ['por1', 'por.1', 'Portugal'],
+      ['gre1', 'gre.1', 'Grecia'],
+      ['tur1', 'tur.1', 'Turquía'],
+      ['bel1', 'bel.1', 'Bélgica'],
+      ['aut1', 'aut.1', 'Austria'],
+      ['sui1', 'sui.1', 'Suiza'],
+    ]
+
+    for (const [id, espnSlug, country] of competitions) {
+      expect(leagueCatalog.find((league) => league.id === id)).toMatchObject({
+        country,
+        sources: { espn: espnSlug },
+      })
+    }
+  })
+
+  it('incluye Serie B italiana y 2. Bundesliga', () => {
+    expect(leagueCatalog.find((league) => league.id === 'serieb')).toMatchObject({
+      country: 'Italia',
+      sources: { espn: 'ita.2' },
+    })
+    expect(leagueCatalog.find((league) => league.id === 'bundesliga2')).toMatchObject({
+      country: 'Alemania',
+      sources: { espn: 'ger.2' },
+    })
+  })
+})
+
 describe('Selecciones Nacionales y Competiciones Internacionales', () => {
   it('incluye Mundial FIFA, Eurocopa, Nations League, Copa América y Clasificaciones en leagueCatalog', () => {
     const wc = leagueCatalog.find((l) => l.id === 'worldcup')

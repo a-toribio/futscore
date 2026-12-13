@@ -13,7 +13,8 @@ export interface CatalogEntry extends League {
 
 /**
  * Competiciones soportadas, por orden de prioridad en la visualización:
- * 5 grandes ligas (española primero) -> competiciones europeas -> 2ª divisiones (española primero)
+ * ligas principales -> otras primeras divisiones europeas -> competiciones europeas
+ * -> 2ª divisiones (española primero)
  * -> 3ªs categorías (española primero) -> 4ªs categorías (española primero) -> 5ª categoría (española)
  * -> copas nacionales (española primero) -> selecciones -> otras ligas.
  */
@@ -39,6 +40,30 @@ export const leagueCatalog: CatalogEntry[] = [
     id: 'ligue1', name: 'Ligue 1', country: 'Francia', flag: '🇫🇷',
     sources: { espn: 'fra.1', footballData: 'FL1', apiFootball: 61 },
   },
+  {
+    id: 'por1', name: 'Primeira Liga', country: 'Portugal', flag: '🇵🇹',
+    sources: { espn: 'por.1' },
+  },
+  {
+    id: 'gre1', name: 'Super League', country: 'Grecia', flag: '🇬🇷',
+    sources: { espn: 'gre.1' },
+  },
+  {
+    id: 'tur1', name: 'Süper Lig', country: 'Turquía', flag: '🇹🇷',
+    sources: { espn: 'tur.1' },
+  },
+  {
+    id: 'bel1', name: 'Belgian Pro League', country: 'Bélgica', flag: '🇧🇪',
+    sources: { espn: 'bel.1' },
+  },
+  {
+    id: 'aut1', name: 'Bundesliga', country: 'Austria', flag: '🇦🇹',
+    sources: { espn: 'aut.1' },
+  },
+  {
+    id: 'sui1', name: 'Super League', country: 'Suiza', flag: '🇨🇭',
+    sources: { espn: 'sui.1' },
+  },
 
   // ── Competiciones Europeas de Clubes (UEFA) ──
   {
@@ -62,6 +87,14 @@ export const leagueCatalog: CatalogEntry[] = [
   {
     id: 'championship', name: 'Championship (2ª inglesa)', country: 'Inglaterra', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
     sources: { espn: 'eng.2', footballData: 'ELC', apiFootball: 40 },
+  },
+  {
+    id: 'serieb', name: 'Serie B', country: 'Italia', flag: '🇮🇹',
+    sources: { espn: 'ita.2' },
+  },
+  {
+    id: 'bundesliga2', name: '2. Bundesliga', country: 'Alemania', flag: '🇩🇪',
+    sources: { espn: 'ger.2' },
   },
 
   // ── 3ª Categoría: Terceras Divisiones (España primero) ──
