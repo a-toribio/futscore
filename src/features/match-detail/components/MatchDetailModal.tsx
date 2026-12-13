@@ -47,6 +47,13 @@ export function MatchDetailModal({
 
   // Buscar canales en directo al abrir o cambiar de partido
   useEffect(() => {
+    if (!match) {
+      setTpLoading(false)
+      setTpChannels([])
+      setShowPlayer(false)
+      return
+    }
+
     let cancelled = false
     setTpLoading(true)
     setTpChannels([])
