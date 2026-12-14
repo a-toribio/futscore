@@ -1,9 +1,10 @@
-import { toCompactDate } from '@/lib/date'
+import { addDaysToDateKey, toCompactDate } from '@/lib/date'
 import { isNationalTeamLeague, translateNationalTeamName } from '@/lib/nationalTeams'
 import { resolveSpanishTeamCrest } from '@/lib/spanishCrests'
 import { fetchJson, ProviderError, type FetchFn } from '@/services/errors'
 import { leagueCatalog } from '@/services/leagueCatalog'
 import type { MatchesProvider } from '@/services/matchesProvider'
+import { fetchApiFootballLeagueMatches, fetchApiFootballStandings } from './apiFootball'
 import type {
   LeagueStandings,
   LivePhase,
@@ -752,7 +753,7 @@ function classifyZone(
     return { zone: 'none' }
   }
 
-  // 5. Otras ligas nacionales (Argentina, Brasil, México, MLS)
+  // 5. Otras ligas nacionales (Argentina, Brasil, Chile, México, MLS)
   if (rank >= 1 && rank <= 4) {
     return { zone: 'champions', label: 'Clasificación continental / Playoffs' }
   }
@@ -859,12 +860,15 @@ export async function fetchEspnStandings(
     return fetchRfefStandings(leagueId, groupCode, fetchFn)
   }
 
+  const entry = leagueCatalog.find((l) => l.id === leagueId)
+  if (!entry) throw new ProviderError('schema', `ESPN: competición desconocida ${leagueId}`)
+  if (!entry.sources.espn) return fetchApiFootballStandings(leagueId, { fetchFn })
+
   const now = Date.now()
   const hit = standingsCache.get(leagueId)
   if (hit && now - hit.at < 2 * 60_000) return hit.promise
 
-  const entry = leagueCatalog.find((l) => l.id === leagueId)
-  const slug = entry?.sources.espn ?? 'esp.1'
+  const slug = entry.sources.espn
   const path = `/${slug}/standings`
 
   const load = async (): Promise<LeagueStandings> => {
@@ -908,12 +912,15 @@ export async function fetchEspnLeagueMatches(
     return fetchRfefLeagueMatches(leagueId, groupCode, fetchFn)
   }
 
+  const entry = leagueCatalog.find((l) => l.id === leagueId)
+  if (!entry) throw new ProviderError('schema', `ESPN: competición desconocida ${leagueId}`)
+  if (!entry.sources.espn) return fetchApiFootballLeagueMatches(leagueId, { fetchFn })
+
   const now = Date.now()
   const hit = leagueMatchesCache.get(leagueId)
   if (hit && now - hit.at < 2 * 60_000) return hit.promise
 
-  const entry = leagueCatalog.find((l) => l.id === leagueId)
-  const slug = entry?.sources.espn ?? 'esp.1'
+  const slug = entry.sources.espn
 
   async function fetchScoreboard(path: string): Promise<EspnScoreboard> {
     try {
@@ -1021,7 +1028,8 @@ export async function fetchEspnSeasonMatches(
   if (hit) return hit
 
   const entry = leagueCatalog.find((l) => l.id === leagueId)
-  const slug = entry?.sources.espn ?? 'esp.1'
+  if (!entry?.sources.espn) return []
+  const slug = entry.sources.espn
 
   async function fetchScoreboard(path: string): Promise<EspnScoreboard> {
     try {
@@ -1065,6 +1073,7 @@ export interface EspnProviderOptions {
   baseUrl?: string
   fetchFn?: FetchFn
   now?: () => Date
+  apiFootballSupplement?: MatchesProvider
 }
 
 /** Tiempo máximo que la portada espera a las ligas RFEF (scraping lento) antes de mostrar el resto. */
@@ -1107,7 +1116,14 @@ export function createEspnProvider({
   baseUrl,
   fetchFn = fetch,
   now,
+  apiFootballSupplement,
 }: EspnProviderOptions = {}): MatchesProvider {
+  const apiFootballOnlyLeagueIds = new Set(
+    leagueCatalog
+      .filter((league) => !league.sources.espn && league.sources.apiFootball !== undefined)
+      .map((league) => league.id),
+  )
+
   async function fetchWithProxyFallback<T>(path: string): Promise<T> {
     const primary = baseUrl ? `${baseUrl}${path}` : `${ESPN_PUBLIC_BASE}${path}`
     try {
@@ -1130,20 +1146,40 @@ export function createEspnProvider({
     ttlMs: { today: 15_000, other: 5 * 60_000 },
     now,
     async fetchMatches(date, onLate) {
-      const compactDate = toCompactDate(date)
-
       const results = await Promise.allSettled(
         leagueCatalog.map(async ({ id, sources }) => {
           if (isRfefLeague(id)) {
             if (baseUrl) return []
             return withGrace(fetchRfefMatchesByDate(id, date, fetchFn), RFEF_GRACE_MS, onLate)
           }
-          const path = `/${sources.espn}/scoreboard?dates=${compactDate}`
-          const data = await fetchWithProxyFallback<EspnScoreboard>(path)
-          if (!Array.isArray(data.events)) {
-            throw new ProviderError('schema', `ESPN: respuesta inesperada para ${sources.espn}`)
+          if (!sources.espn) return []
+
+          const dateKeys = [addDaysToDateKey(date, -1), date]
+          const scoreboards = await Promise.allSettled(
+            dateKeys.map(async (dateKey) => {
+              const path = `/${sources.espn}/scoreboard?dates=${toCompactDate(dateKey)}`
+              const data = await fetchWithProxyFallback<EspnScoreboard>(path)
+              if (!Array.isArray(data.events)) {
+                throw new ProviderError('schema', `ESPN: respuesta inesperada para ${sources.espn}`)
+              }
+              return data.events
+            }),
+          )
+          const available = scoreboards.filter(
+            (result): result is PromiseFulfilledResult<EspnEvent[]> => result.status === 'fulfilled',
+          )
+          if (available.length === 0) {
+            const failures = scoreboards.filter(
+              (result): result is PromiseRejectedResult => result.status === 'rejected',
+            )
+            throw failures[0].reason
           }
-          return data.events.map((e) => mapEspnEvent(e, id)).filter((m): m is Match => m !== null)
+          const events = new Map(
+            available.flatMap((result) => result.value)
+              .filter((event): event is EspnEvent & { id: string } => typeof event.id === 'string')
+              .map((event) => [event.id, event] as const),
+          )
+          return [...events.values()].map((e) => mapEspnEvent(e, id)).filter((m): m is Match => m !== null)
         }),
       )
 
@@ -1151,10 +1187,33 @@ export function createEspnProvider({
       if (failures.length === results.length) {
         throw failures[0].reason
       }
-      return results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+      const matches = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+      if (!apiFootballSupplement || apiFootballOnlyLeagueIds.size === 0) return matches
+
+      const supplementalResults = await Promise.allSettled([
+        apiFootballSupplement.getMatchesByDate({ date }),
+      ])
+      const supplementalResult = supplementalResults[0]
+      if (supplementalResult.status === 'rejected') {
+        console.error(
+          'No se pudieron cargar las competiciones sin ESPN desde API-Football.',
+          supplementalResult.reason,
+        )
+        return matches
+      }
+
+      const supplementalMatches = supplementalResult.value
+        .filter((group) => apiFootballOnlyLeagueIds.has(group.league.id))
+        .flatMap((group) => group.matches)
+      return [...matches, ...supplementalMatches]
     },
 
     async fetchMatchDetail(match: Match): Promise<MatchDetail> {
+      if (match.id.startsWith('apif-')) {
+        return apiFootballSupplement
+          ? apiFootballSupplement.getMatchDetail(match)
+          : createDefaultMatchDetail(match)
+      }
       if (isRfefLeague(match.leagueId) || match.id.startsWith('rfef-')) {
         return getRfefMatchDetail(match, fetchFn)
       }

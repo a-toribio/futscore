@@ -511,11 +511,11 @@ export async function getHeadToHead(
   const rawHomeId = homeTeam.id.replace(/^espn-/, '')
   const rawAwayId = awayTeam.id.replace(/^espn-/, '')
   const leagueEntry = leagueCatalog.find((l) => l.id === leagueId)
-  const slug = leagueEntry?.sources.espn ?? 'esp.1'
+  const slug = leagueEntry?.sources.espn
 
   const targetTeamId = /^\d+$/.test(rawHomeId) ? rawHomeId : /^\d+$/.test(rawAwayId) ? rawAwayId : null
 
-  if (targetTeamId) {
+  if (targetTeamId && slug) {
     const teamSchedResults = await Promise.allSettled(
       pastYears.map((y) => fetchTeamScheduleH2H(targetTeamId, slug, y, fetchFn)),
     )

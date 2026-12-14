@@ -5,9 +5,13 @@ import {
   mapEspnStandings,
   mapEspnSummary,
   parseEspnEventDetails,
+  createEspnProvider,
 } from '@/services/real/espn'
 import { parseFutbolmeTournamentHtml, RFEF_GROUPS_BY_LEAGUE } from '@/services/real/rfef'
-import { mapApiFootballFixture } from '@/services/real/apiFootball'
+import {
+  fetchApiFootballStandings,
+  mapApiFootballFixture,
+} from '@/services/real/apiFootball'
 import { estimateLiveMinute, mapFootballDataMatch } from '@/services/real/footballData'
 import { deriveShortName } from '@/services/real/createRealProvider'
 
@@ -59,6 +63,96 @@ describe('mapEspnEvent', () => {
   it('descarta aplazados y eventos incompletos', () => {
     expect(mapEspnEvent(espn('post', 'STATUS_POSTPONED'), 'laliga')).toBeNull()
     expect(mapEspnEvent({ id: '9' }, 'laliga')).toBeNull()
+  })
+})
+
+describe('createEspnProvider', () => {
+  it('incluye partidos del día local que ESPN publica en el marcador del día anterior', async () => {
+    const kickoff = new Date(2026, 11, 14, 3, 7).toISOString()
+    const requestedDates: string[] = []
+    const fetchFn: typeof fetch = async (input) => {
+      const url = new URL(String(input))
+      const league = url.pathname.split('/').slice(-2, -1)[0]
+      const date = url.searchParams.get('dates')!
+      if (league === 'mex.1') requestedDates.push(date)
+      const events =
+        league === 'mex.1' && date === '20261213'
+          ? [
+              {
+                id: 'final-mexicana',
+                date: kickoff,
+                status: { type: { name: 'STATUS_FINAL_PEN', state: 'post' as const } },
+                competitions: [
+                  {
+                    competitors: [
+                      { homeAway: 'home' as const, score: '2', team: { id: '219', displayName: 'Guadalajara' } },
+                      { homeAway: 'away' as const, score: '1', team: { id: '218', displayName: 'Cruz Azul' } },
+                    ],
+                  },
+                ],
+              },
+            ]
+          : []
+      return new Response(JSON.stringify({ events }))
+    }
+
+    const provider = createEspnProvider({
+      baseUrl: 'https://espn.test',
+      fetchFn,
+      now: () => new Date(2026, 11, 14, 12),
+    })
+    const groups = await provider.getMatchesByDate({ date: '2026-12-14' })
+    const ligaMx = groups.find((group) => group.league.id === 'mex1')
+
+    expect(requestedDates).toEqual(expect.arrayContaining(['20261213', '20261214']))
+    expect(ligaMx?.matches).toHaveLength(1)
+    expect(ligaMx?.matches[0]).toMatchObject({
+      homeTeam: { name: 'Guadalajara' },
+      awayTeam: { name: 'Cruz Azul' },
+      status: 'finished',
+    })
+  })
+
+})
+
+describe('fetchApiFootballStandings', () => {
+  it('mapea la clasificación de API-Football', async () => {
+    const fetchFn: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          response: [
+            {
+              league: {
+                season: 2026,
+                standings: [
+                  [
+                    {
+                      rank: 1,
+                      team: { id: 1, name: 'Real Madrid', logo: 'https://example.test/real-madrid.png' },
+                      points: 64,
+                      goalsDiff: 28,
+                      all: {
+                        played: 30,
+                        win: 20,
+                        draw: 4,
+                        lose: 6,
+                        goals: { for: 58, against: 30 },
+                      },
+                    },
+                  ],
+                ],
+              },
+            },
+          ],
+        }),
+      )
+
+    await expect(
+      fetchApiFootballStandings('laliga', { baseUrl: 'https://apif-stand.test', fetchFn }),
+    ).resolves.toMatchObject({
+      leagueId: 'laliga',
+      rows: [{ rank: 1, team: { name: 'Real Madrid' }, points: 64, goalsFor: 58, goalsAgainst: 30 }],
+    })
   })
 })
 

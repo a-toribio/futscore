@@ -479,6 +479,7 @@ export function resolveSpanishBroadcasters(
 
     case 'arg1':
     case 'bra1':
+    case 'chi1':
     case 'mex1':
       return [
         {

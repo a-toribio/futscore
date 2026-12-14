@@ -3,7 +3,15 @@ import { leagues } from '@/services/leagueCatalog'
 import { fetchEspnLeagueMatches, fetchEspnStandings, type LeagueScheduleResult } from '@/services/real/espn'
 import type { LeagueStandings } from '@/types'
 
-const CUP_ONLY_IDS = new Set(['copadelrey', 'eflcup', 'coppaitalia', 'dfbpokal', 'friendly'])
+const CUP_ONLY_IDS = new Set([
+  'copadelrey',
+  'eflcup',
+  'facup',
+  'coppaitalia',
+  'dfbpokal',
+  'copa_argentina',
+  'friendly',
+])
 export const STANDINGS_LEAGUES = leagues.filter((l) => !CUP_ONLY_IDS.has(l.id))
 
 export function hasStandingsTable(leagueId: string): boolean {

@@ -7,6 +7,8 @@ import { createEspnProvider } from '@/services/real/espn'
 import { createFootballDataProvider } from '@/services/real/footballData'
 
 const mockSafetyProvider = createMockMatchesProvider()
+const apiFootballProvider = createApiFootballProvider({ todayCacheTtlMs: 15 * 60_000 })
+const espnProvider = createEspnProvider({ apiFootballSupplement: apiFootballProvider })
 
 /**
  * Proveedor principal de la aplicación: datos 100% reales.
@@ -14,8 +16,8 @@ const mockSafetyProvider = createMockMatchesProvider()
  */
 export const matchesProvider: MatchesProvider = createFallbackProvider(
   [
-    { name: 'ESPN', provider: createEspnProvider() },
-    { name: 'API-Football', provider: createApiFootballProvider() },
+    { name: 'ESPN + API-Football', provider: espnProvider },
+    { name: 'API-Football', provider: apiFootballProvider },
     { name: 'football-data.org', provider: createFootballDataProvider() },
     { name: 'Red no disponible', provider: mockSafetyProvider, simulated: true },
   ],

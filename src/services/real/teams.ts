@@ -7,7 +7,7 @@ import {
 } from '@/lib/nationalTeams'
 import { translatePosition } from '@/lib/positions'
 import { buildFutbolmeCrestUrl, resolveSpanishTeamCrest } from '@/lib/spanishCrests'
-import { fetchJson, type FetchFn } from '@/services/errors'
+import { fetchJson, ProviderError, type FetchFn } from '@/services/errors'
 import { leagueCatalog } from '@/services/leagueCatalog'
 import type {
   Match,
@@ -67,7 +67,7 @@ function catalogPriority() {
   const rank = (id: string) =>
     isNationalTeamLeague(id) ? 3 : EUROPEAN.has(id) ? 2 : /copa|cup|pokal|coppa/i.test(id) ? 1 : 0
   return leagueCatalog
-    .filter((l) => !l.id.endsWith('_rfef'))
+    .filter((l) => !l.id.endsWith('_rfef') && l.sources.espn)
     .sort((a, b) => rank(a.id) - rank(b.id))
 }
 
@@ -332,6 +332,17 @@ function dedupeScheduleEvents(lists: EspnScheduleEvent[][]): EspnScheduleEvent[]
 
 async function fetchEspnTeamProfile(ref: TeamRef, fetchFn: FetchFn): Promise<TeamProfile> {
   const rawId = ref.team.id.replace(/^espn-/, '')
+  const sourceLeague = leagueCatalog.find((l) => l.id === ref.leagueId)
+  if (ref.team.id.startsWith('apif-') || (sourceLeague && !sourceLeague.sources.espn)) {
+    return {
+      team: ref.team,
+      leagueId: ref.leagueId,
+      leagueName: sourceLeague?.name,
+      squad: [],
+      pastMatches: [],
+      upcomingMatches: [],
+    }
+  }
   const initialNat = isNationalTeam(ref.team, ref.leagueId)
 
   // Para equipos abiertos desde competiciones europeas buscamos su liga nacional (o competición de selección).
@@ -357,6 +368,9 @@ async function fetchEspnTeamProfile(ref: TeamRef, fetchFn: FetchFn): Promise<Tea
 
   const league = leagueCatalog.find((l) => l.id === leagueId) ?? leagueCatalog.find((l) => l.id === 'laliga')!
   const slug = league.sources.espn
+  if (!slug) {
+    throw new ProviderError('schema', `ESPN no dispone de datos de equipos para ${league.name}`)
+  }
   const base = `/${slug}/teams/${rawId}`
 
   const intlSlugs = initialNat

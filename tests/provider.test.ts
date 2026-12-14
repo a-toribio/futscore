@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toDateKey } from '@/lib/date'
-import { leagues } from '@/services/leagueCatalog'
+import { hasStandingsTable } from '@/features/leagues/useStandings'
+import { leagueCatalog, leagues } from '@/services/leagueCatalog'
 import { createMockMatchesProvider } from '@/services/mock/mockMatchesProvider'
 
 function setup() {
@@ -52,9 +53,54 @@ describe('mockMatchesProvider', () => {
   it('ordena las ligas priorizando las 5 grandes ligas e inferiores con la española primera en cada categoría', () => {
     const ids = leagues.map((l) => l.id)
     expect(ids.slice(0, 5)).toEqual(['laliga', 'premier', 'seriea', 'bundesliga', 'ligue1'])
+    expect(ids[5]).toBe('copadelrey')
     expect(ids.indexOf('segunda')).toBeLessThan(ids.indexOf('championship'))
     expect(ids.indexOf('primera_rfef')).toBeLessThan(ids.indexOf('league_one'))
     expect(ids.indexOf('segunda_rfef')).toBeLessThan(ids.indexOf('league_two'))
     expect(ids.indexOf('copadelrey')).toBeLessThan(ids.indexOf('eflcup'))
+    expect(ids.indexOf('league_one')).toBeGreaterThan(ids.indexOf('ligaf'))
+    expect(ids.indexOf('league_two')).toBeGreaterThan(ids.indexOf('league_one'))
+  })
+
+  it('incluye las ligas latinoamericanas principales', () => {
+    expect(leagues.map((l) => l.id)).toEqual(expect.arrayContaining(['arg1', 'chi1', 'mex1']))
+  })
+
+  it('no incluye competiciones que dependan exclusivamente de API-Football', () => {
+    expect(
+      leagueCatalog.filter(({ sources }) => !sources.espn && !sources.footballData).map(({ id }) => id),
+    ).toEqual([])
+  })
+
+  it('incluye las competiciones internacionales principales solicitadas', () => {
+    expect(leagues.map((l) => l.id)).toEqual(
+      expect.arrayContaining([
+        'libertadores',
+        'sudamericana',
+        'facup',
+        'ned1',
+        'ksa1',
+        'jpn1',
+        'sco1',
+        'caf_cl',
+        'afc_cl',
+        'afcon',
+        'asiancup',
+        'goldcup',
+        'clubwc',
+        'ligue2',
+        'col1',
+        'uru1',
+        'ecu1',
+        'copa_argentina',
+        'chn1',
+        'ligaf',
+        'uwcl',
+        'worldcup_women',
+      ]),
+    )
+    expect(hasStandingsTable('facup')).toBe(false)
+    expect(hasStandingsTable('afc_cl')).toBe(true)
+    expect(hasStandingsTable('copa_argentina')).toBe(false)
   })
 })
