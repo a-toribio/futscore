@@ -319,6 +319,31 @@ describe('mapEspnSummary', () => {
     expect(detail.info.round).toBe('El Clásico')
   })
 
+  it('traduce al español incidencias informativas y conserva los nombres propios', () => {
+    const raw = {
+      keyEvents: [
+        {
+          id: 'time-wasting',
+          text: 'Time wasting by Thibaut Courtois.',
+          type: { text: 'Time Wasting' },
+          team: { id: '1' },
+        },
+        {
+          id: 'delay',
+          text: 'Start Delay',
+          type: { text: 'Start Delay' },
+          team: { id: '2' },
+        },
+      ],
+    }
+
+    const events = mapEspnSummary(raw, matchSample).events
+    expect(events).toMatchObject([
+      { text: 'Pérdida de tiempo de Thibaut Courtois.', player: undefined },
+      { text: 'Retraso en el inicio', player: undefined },
+    ])
+  })
+
   it('extrae árbitro desde competition officials o noticias si falta gameInfo', () => {
     const rawWithCompOfficial = {
       header: {

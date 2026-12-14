@@ -197,6 +197,67 @@ function mapEventType(typeText = ''): MatchEventType {
   return 'other'
 }
 
+const ESPN_EVENT_TEXT_TRANSLATIONS = new Map([
+  ['time wasting', 'Pérdida de tiempo'],
+  ['wasting time', 'Pérdida de tiempo'],
+  ['time-wasting', 'Pérdida de tiempo'],
+  ['start delay', 'Retraso en el inicio'],
+  ['end delay', 'Fin del retraso'],
+  ['delay', 'Retraso del juego'],
+  ['stoppage time', 'Tiempo añadido'],
+  ['stoppage', 'Interrupción del juego'],
+  ['water break', 'Pausa de hidratación'],
+  ['cooling break', 'Pausa de hidratación'],
+  ['injury timeout', 'Pausa por lesión'],
+  ['medical timeout', 'Pausa médica'],
+  ['missed chance', 'Ocasión fallada'],
+  ['offside', 'Fuera de juego'],
+])
+
+const ESPN_EVENT_TEXT_REPLACEMENTS: [RegExp, string][] = [
+  [/\btime[-\s]?wasting\b/gi, 'pérdida de tiempo'],
+  [/\bwasting time\b/gi, 'pérdida de tiempo'],
+  [/\bdelaying the restart\b/gi, 'retrasando la reanudación'],
+  [/\bdelays the restart\b/gi, 'retrasa la reanudación'],
+  [/\bdelay of game\b/gi, 'pérdida de tiempo'],
+  [/\bstart delay\b/gi, 'retraso en el inicio'],
+  [/\bend delay\b/gi, 'fin del retraso'],
+  [/\bstoppage time\b/gi, 'tiempo añadido'],
+  [/\bstoppage\b/gi, 'interrupción'],
+  [/\bwater break\b/gi, 'pausa de hidratación'],
+  [/\bcooling break\b/gi, 'pausa de hidratación'],
+  [/\binjury timeout\b/gi, 'pausa por lesión'],
+  [/\bmedical timeout\b/gi, 'pausa médica'],
+  [/\binjury time\b/gi, 'tiempo añadido'],
+  [/\badded time\b/gi, 'tiempo añadido'],
+  [/\bmissed chance\b/gi, 'ocasión fallada'],
+  [/\boffside\b/gi, 'fuera de juego'],
+  [/\bhandball\b/gi, 'mano'],
+  [/\bgoal kick\b/gi, 'saque de puerta'],
+  [/\bcorner kick\b/gi, 'saque de esquina'],
+  [/\bfree kick\b/gi, 'tiro libre'],
+  [/\bthrow-in\b/gi, 'saque de banda'],
+]
+
+function translateEspnEventText(text: string): string {
+  const clean = text.trim()
+  const timeWastingBy = /^(?:time[-\s]?wasting|wasting time)\s+by\s+(.+?)([.!?]*)$/i.exec(clean)
+  if (timeWastingBy) {
+    return `Pérdida de tiempo de ${timeWastingBy[1]}${timeWastingBy[2]}`
+  }
+
+  const exact = clean.replace(/[.!?]+$/, '').toLowerCase()
+  const exactTranslation = ESPN_EVENT_TEXT_TRANSLATIONS.get(exact)
+  if (exactTranslation) return exactTranslation
+
+  let translated = ESPN_EVENT_TEXT_REPLACEMENTS.reduce(
+    (result, [pattern, replacement]) => result.replace(pattern, replacement),
+    clean,
+  )
+  translated = translated.replace(/^[a-záéíóúñ]/, (letter) => letter.toLocaleUpperCase('es'))
+  return translated
+}
+
 /**
  * Parsea el texto del evento de ESPN para extraer de forma limpia el jugador,
  * asistente, sustitución, equipo, etc., evitando frases largas en inglés.
@@ -442,8 +503,11 @@ export function mapEspnSummary(data: EspnSummaryResponse, match: Match): MatchDe
         type: parsed.type,
         teamId: resolvedTeamId,
         isHome,
-        text: rawText,
-        player: parsed.player,
+        text: translateEspnEventText(rawText),
+        player:
+          parsed.type === 'other' || parsed.type === 'var' || parsed.player === rawText
+            ? undefined
+            : parsed.player,
         assistPlayer: parsed.assistPlayer,
         subIn: parsed.subIn,
         subOut: parsed.subOut,
