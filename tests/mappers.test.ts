@@ -67,6 +67,27 @@ describe('mapEspnEvent', () => {
 })
 
 describe('createEspnProvider', () => {
+  it('limita las peticiones simultáneas a los marcadores de ESPN', async () => {
+    let activeRequests = 0
+    let maxConcurrentRequests = 0
+    const fetchFn: typeof fetch = async () => {
+      activeRequests += 1
+      maxConcurrentRequests = Math.max(maxConcurrentRequests, activeRequests)
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      activeRequests -= 1
+      return new Response(JSON.stringify({ events: [] }))
+    }
+    const provider = createEspnProvider({
+      baseUrl: 'https://espn.test',
+      fetchFn,
+      now: () => new Date(2026, 11, 14, 12),
+    })
+
+    await provider.getMatchesByDate({ date: '2026-12-14' })
+
+    expect(maxConcurrentRequests).toBeLessThanOrEqual(12)
+  })
+
   it('incluye partidos del día local que ESPN publica en el marcador del día anterior', async () => {
     const kickoff = new Date(2026, 11, 14, 3, 7).toISOString()
     const requestedDates: string[] = []

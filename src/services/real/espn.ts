@@ -1142,6 +1142,7 @@ export interface EspnProviderOptions {
 
 /** Tiempo máximo que la portada espera a las ligas RFEF (scraping lento) antes de mostrar el resto. */
 const RFEF_GRACE_MS = 4000
+const ESPN_LEAGUE_FETCH_CONCURRENCY = 6
 
 /**
  * Espera a promise como mucho ms. Si tarda más, resuelve con [] para no bloquear la portada
@@ -1171,6 +1172,34 @@ function withGrace(promise: Promise<Match[]>, ms: number, onLate?: () => void): 
       },
     )
   })
+}
+
+async function mapSettledWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  map: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = new Array(items.length)
+  let nextIndex = 0
+
+  async function worker() {
+    while (true) {
+      const index = nextIndex++
+      const item = items[index]
+      if (index >= items.length || item === undefined) return
+
+      try {
+        results[index] = { status: 'fulfilled', value: await map(item) }
+      } catch (reason) {
+        results[index] = { status: 'rejected', reason }
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, () => worker()),
+  )
+  return results
 }
 
 export const ESPN_PUBLIC_BASE = 'https://site.api.espn.com/apis/site/v2/sports/soccer'
@@ -1210,8 +1239,10 @@ export function createEspnProvider({
     ttlMs: { today: 15_000, other: 5 * 60_000 },
     now,
     async fetchMatches(date, onLate) {
-      const results = await Promise.allSettled(
-        leagueCatalog.map(async ({ id, sources }) => {
+      const results = await mapSettledWithConcurrency(
+        leagueCatalog,
+        ESPN_LEAGUE_FETCH_CONCURRENCY,
+        async ({ id, sources }) => {
           if (isRfefLeague(id)) {
             if (baseUrl) return []
             return withGrace(fetchRfefMatchesByDate(id, date, fetchFn), RFEF_GRACE_MS, onLate)
@@ -1244,7 +1275,7 @@ export function createEspnProvider({
               .map((event) => [event.id, event] as const),
           )
           return [...events.values()].map((e) => mapEspnEvent(e, id)).filter((m): m is Match => m !== null)
-        }),
+        },
       )
 
       const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')

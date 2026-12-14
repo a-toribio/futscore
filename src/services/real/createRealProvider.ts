@@ -59,13 +59,20 @@ export function createRealProvider(config: RealProviderConfig): MatchesProvider 
 
   function load(date: string): Promise<Match[]> {
     const current = now()
-    const ttl = date === toDateKey(current) ? ttlMs.today : ttlMs.other
+    const isToday = date === toDateKey(current)
+    const ttl = isToday ? ttlMs.today : ttlMs.other
     const hit = cache.get(date)
     if (hit && current.getTime() - hit.at < ttl) return hit.promise
 
     const promise = fetchMatches(date, () => {
       cache.delete(date)
       notifyMatchesUpdated(date)
+    }).then((matches) => {
+      if (!isToday || matches.length > 0 || !hit) return matches
+      return hit.promise.then(
+        (previousMatches) => previousMatches.length > 0 ? previousMatches : matches,
+        () => matches,
+      )
     })
     cache.set(date, { at: current.getTime(), promise })
     promise.catch(() => {

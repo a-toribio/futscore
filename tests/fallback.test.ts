@@ -128,6 +128,28 @@ describe('createRealProvider', () => {
     expect(fetchMatches).toHaveBeenCalledTimes(2)
   })
 
+  it('conserva los últimos partidos de hoy si un refresco posterior llega vacío', async () => {
+    let t = NOW.getTime()
+    const fetchMatches = vi.fn()
+      .mockResolvedValueOnce([match('today-match', 'laliga', 18)])
+      .mockResolvedValueOnce([])
+    const provider = createRealProvider({
+      name: 'T',
+      fetchMatches,
+      liveRefetchMs: 1,
+      ttlMs: { today: 1000, other: 1000 },
+      now: () => new Date(t),
+    })
+
+    const first = await provider.getMatchesByDate({ date: '2026-11-10' })
+    t += 1500
+    const refreshed = await provider.getMatchesByDate({ date: '2026-11-10' })
+
+    expect(first[0].matches.map((m) => m.id)).toEqual(['today-match'])
+    expect(refreshed[0].matches.map((m) => m.id)).toEqual(['today-match'])
+    expect(fetchMatches).toHaveBeenCalledTimes(2)
+  })
+
   it('no cachea los fallos', async () => {
     const fetchMatches = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue([])
     const provider = createRealProvider({ name: 'T', fetchMatches, liveRefetchMs: 1, ttlMs: { today: 60_000, other: 60_000 }, now: () => NOW })
