@@ -32,9 +32,9 @@ public class MainActivity extends BridgeActivity {
 
                 @Override
                 public void onPermissionRequest(PermissionRequest request) {
-                    // Mantiene activo el DRM para canales protegidos (ESPN, Disney+, etc.)
+                    // El DRM no necesita conceder permisos de cámara o micrófono al iframe.
                     if (request != null) {
-                        request.grant(request.getResources());
+                        request.deny();
                     }
                 }
             });
@@ -44,9 +44,9 @@ public class MainActivity extends BridgeActivity {
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     Uri targetUrl = request.getUrl();
 
-                    // Permitir cargas internas dentro del iframe del reproductor
+                    // Bloquear navegaciones iniciadas por el usuario dentro de iframes.
                     if (!request.isForMainFrame()) {
-                        return false;
+                        return request.hasGesture();
                     }
 
                     // Permitir navegación propia de la aplicación
