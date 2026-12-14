@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFavoritesStore } from '@/features/favorites/favoritesStore'
 import { useAppNavigation } from '@/features/navigation/navigationContext'
@@ -15,6 +15,8 @@ import { MatchCard } from './components/MatchCard'
 import { useMatchesByDate } from './hooks/useMatchesByDate'
 
 const ADJACENT_DAY_PREFETCH_DELAY_MS = 1_200
+const PULL_TO_REFRESH_THRESHOLD_PX = 72
+const MAX_PULL_INDICATOR_HEIGHT_PX = 56
 
 function onlyLive(groups: LeagueMatches[]): LeagueMatches[] {
   return groups
@@ -35,6 +37,9 @@ function getRecentMatchdayDate(todayIso: string): string {
 export function HomePage() {
   const [today] = useState(() => toDateKey(new Date()))
   const [view, setView] = useState<MatchView>(today)
+  const [pullDistance, setPullDistance] = useState(0)
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const pullStartRef = useRef<{ x: number; y: number } | null>(null)
   const queryClient = useQueryClient()
   const { openMatch, openLeague } = useAppNavigation()
 
@@ -59,6 +64,55 @@ export function HomePage() {
   const dayQuery = useMatchesByDate(activeDate, today)
   const { data, isPending, isError, isPlaceholderData, refetch } =
     view === 'live' ? todayQuery : dayQuery
+
+  const handlePullStart = (event: ReactTouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1 || window.scrollY > 0) {
+      pullStartRef.current = null
+      return
+    }
+
+    const touch = event.touches[0]
+    pullStartRef.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  const handlePullMove = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const start = pullStartRef.current
+    if (!start || event.touches.length !== 1) return
+
+    const touch = event.touches[0]
+    const deltaY = touch.clientY - start.y
+    const deltaX = touch.clientX - start.x
+    if (deltaY <= 0 || deltaY <= Math.abs(deltaX)) {
+      setPullDistance(0)
+      return
+    }
+
+    setPullDistance(Math.min(deltaY * 0.5, MAX_PULL_INDICATOR_HEIGHT_PX))
+  }
+
+  const handlePullEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const start = pullStartRef.current
+    const touch = event.changedTouches[0]
+    pullStartRef.current = null
+
+    if (!start || !touch) {
+      setPullDistance(0)
+      return
+    }
+
+    const deltaY = touch.clientY - start.y
+    const deltaX = touch.clientX - start.x
+    setPullDistance(0)
+
+    if (
+      deltaY >= PULL_TO_REFRESH_THRESHOLD_PX &&
+      deltaY > Math.abs(deltaX) &&
+      !isRefreshing
+    ) {
+      setIsRefreshing(true)
+      void refetch().finally(() => setIsRefreshing(false))
+    }
+  }
 
   useEffect(() => {
     if (!dayQuery.isSuccess || dayQuery.isPlaceholderData || !navigator.onLine) return
@@ -89,7 +143,33 @@ export function HomePage() {
   const recentSunday = useMemo(() => getRecentMatchdayDate(today), [today])
 
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className="flex flex-col gap-4"
+      onTouchStart={handlePullStart}
+      onTouchMove={handlePullMove}
+      onTouchEnd={handlePullEnd}
+      onTouchCancel={() => {
+        pullStartRef.current = null
+        setPullDistance(0)
+      }}
+    >
+      {(pullDistance > 0 || isRefreshing) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-center gap-2 overflow-hidden text-xs text-accent"
+          style={{
+            height: isRefreshing ? MAX_PULL_INDICATOR_HEIGHT_PX : pullDistance,
+          }}
+        >
+          <span className="inline-block size-3 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
+          {isRefreshing
+            ? 'Actualizando partidos...'
+            : pullDistance * 2 >= PULL_TO_REFRESH_THRESHOLD_PX
+              ? 'Suelta para actualizar'
+              : 'Desliza hacia abajo para actualizar'}
+        </div>
+      )}
       <DayTabs
         value={view}
         today={today}
