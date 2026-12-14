@@ -90,7 +90,7 @@ export function UpdateModal() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="update-modal-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs p-4 sm:items-center"
+      className="safe-area-overlay-padded fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-xs p-4 sm:items-center"
     >
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-canvas shadow-2xl">
         <div className="border-b border-border bg-surface px-4 py-3.5">

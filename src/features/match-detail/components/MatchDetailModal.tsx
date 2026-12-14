@@ -119,7 +119,7 @@ export function MatchDetailModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="match-detail-title"
-        className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
+        className="safe-area-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
       >
         {/* Fondo clickeable para cerrar */}
         <div

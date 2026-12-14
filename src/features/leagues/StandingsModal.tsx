@@ -192,7 +192,7 @@ export function StandingsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="standings-modal-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
+      className="safe-area-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
     >
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
 

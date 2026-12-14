@@ -1,7 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
 import {
-  decodeRawTodopelotaUrl,
   decodeTodopelotaUrl,
   hasTodopelotaProxy,
   type TodopelotaChannel,
@@ -24,7 +23,6 @@ export function TodopelotaPlayerModal({
   const [useProxy, setUseProxy] = useState(false)
   const [reloadCount, setReloadCount] = useState(0)
   const [streamUrl, setStreamUrl] = useState<string>('')
-  const [directUrl, setDirectUrl] = useState<string>('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -44,14 +42,11 @@ export function TodopelotaPlayerModal({
 
     setIsLoading(true)
     setError(null)
-    const raw = decodeRawTodopelotaUrl(activeChannel.url)
     const resolved = decodeTodopelotaUrl(activeChannel.url, useProxy)
 
     if (resolved) {
-      setDirectUrl(raw)
       setStreamUrl(resolved)
     } else {
-      setDirectUrl('')
       setStreamUrl('')
       setError('Este canal no tiene señal asignada todavía. Prueba otra opción arriba.')
       setIsLoading(false)
@@ -99,7 +94,7 @@ export function TodopelotaPlayerModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="player-title"
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-sm p-2 sm:p-4"
+      className="safe-area-overlay fixed inset-0 z-[60] flex items-center justify-center bg-black/90 backdrop-blur-sm p-2 sm:p-4"
     >
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
 
@@ -139,23 +134,6 @@ export function TodopelotaPlayerModal({
               >
                 {useProxy ? 'Modo: Proxy' : 'Modo: Directo'}
               </button>
-            )}
-
-            {directUrl && (
-              <a
-                href={directUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex size-8 items-center justify-center rounded-lg border border-gray-700 bg-gray-800 text-gray-300 transition-colors hover:bg-gray-700 hover:text-white"
-                aria-label="Abrir señal en pestaña nueva"
-                title="Abrir señal en pestaña nueva"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                  <polyline points="15 3 21 3 21 9" />
-                  <line x1="10" y1="14" x2="21" y2="3" />
-                </svg>
-              </a>
             )}
 
             <button

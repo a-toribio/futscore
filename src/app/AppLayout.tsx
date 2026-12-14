@@ -24,7 +24,7 @@ function SearchButton() {
 export function AppLayout() {
   return (
     <NavigationProvider>
-      <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col">
+      <div className="app-viewport mx-auto flex w-full max-w-3xl flex-col">
         <header className="sticky top-0 z-10 border-b border-border bg-canvas/90 backdrop-blur">
           <div className="flex items-center justify-between gap-2 px-4 py-3">
             <div className="flex items-center gap-2">

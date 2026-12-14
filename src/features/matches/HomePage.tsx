@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsRestoring, useQueryClient } from '@tanstack/react-query'
 import { useFavoritesStore } from '@/features/favorites/favoritesStore'
 import { useAppNavigation } from '@/features/navigation/navigationContext'
 import { useHorizontalSwipe } from '@/hooks/useHorizontalSwipe'
@@ -35,6 +35,7 @@ function getRecentMatchdayDate(todayIso: string): string {
 export function HomePage() {
   const [today] = useState(() => toDateKey(new Date()))
   const [view, setView] = useState<MatchView>(today)
+  const isRestoring = useIsRestoring()
   const queryClient = useQueryClient()
   const { openMatch, openLeague } = useAppNavigation()
 
@@ -57,8 +58,10 @@ export function HomePage() {
   const todayQuery = useMatchesByDate(today, today)
   const activeDate = view === 'live' ? today : view
   const dayQuery = useMatchesByDate(activeDate, today)
-  const { data, isPending, isError, isPlaceholderData, refetch } =
+  const { data, isPending, isFetching, isFetchedAfterMount, isError, isPlaceholderData, refetch } =
     view === 'live' ? todayQuery : dayQuery
+  const isLoadingData =
+    isRestoring || isPending || (isFetching && !isFetchedAfterMount)
 
   useEffect(() => {
     if (!dayQuery.isSuccess || dayQuery.isPlaceholderData || !navigator.onLine) return
@@ -108,7 +111,7 @@ export function HomePage() {
             isPlaceholderData && view !== 'live' && 'opacity-65',
           )}
         >
-          {isPending && (
+          {isLoadingData && (
             <div className="flex flex-col gap-3" aria-busy="true">
               <div className="flex items-center justify-center py-4 text-xs text-accent">
                 <span className="inline-block size-2 animate-ping rounded-full bg-accent mr-2" />
@@ -120,7 +123,7 @@ export function HomePage() {
             </div>
           )}
 
-          {isError && !data && (
+          {!isLoadingData && isError && !data && (
             <div className="rounded-xl border border-danger/40 bg-card p-4 text-sm">
               <p className="text-danger font-semibold">No se pudieron cargar los partidos.</p>
               <p className="mt-1 text-xs text-fg-subtle">
@@ -136,13 +139,13 @@ export function HomePage() {
             </div>
           )}
 
-          {isError && data !== undefined && !isPlaceholderData && (
+          {!isLoadingData && isError && data !== undefined && !isPlaceholderData && (
             <p role="status" className="rounded-lg border border-danger/30 bg-card px-3 py-2 text-xs text-fg-muted">
               No se pudieron actualizar los partidos. Mostrando los últimos datos disponibles.
             </p>
           )}
 
-          {!isPending && !isError && groups.length === 0 && favoriteTeamMatches.length === 0 && (
+          {!isLoadingData && !isError && groups.length === 0 && favoriteTeamMatches.length === 0 && (
             <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-card p-8 text-center text-sm text-fg-muted">
               <p className="text-base font-semibold text-fg">
                 {view === 'live' ? 'No hay partidos en directo en este momento' : 'No hay partidos programados para esta fecha'}
@@ -166,7 +169,7 @@ export function HomePage() {
             </div>
           )}
 
-          {favoriteTeamMatches.length > 0 && (
+          {!isLoadingData && favoriteTeamMatches.length > 0 && (
             <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
               {favoriteTeamMatches.map((match) => (
                 <MatchCard
@@ -179,7 +182,7 @@ export function HomePage() {
             </ul>
           )}
 
-          {groups.length > 0 && (
+          {!isLoadingData && groups.length > 0 && (
             <div className="flex flex-col gap-3">
               {groups.map((group) => (
                 <LeagueSection

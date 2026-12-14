@@ -44,7 +44,7 @@ function SearchPanel({ onClose, onSelect }: Omit<SearchModalProps, 'open'>) {
       role="dialog"
       aria-modal="true"
       aria-label="Buscador"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-xs p-0 sm:p-4 sm:pt-[8vh]"
+      className="safe-area-overlay fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-xs p-0 sm:p-4 sm:pt-[8vh]"
     >
       <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
 

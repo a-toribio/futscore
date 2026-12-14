@@ -11,6 +11,7 @@ export function matchesByDateQueryOptions(date: string, today: string) {
     queryFn: () => matchesProvider.getMatchesByDate({ date }),
     staleTime: date === today ? TODAY_STALE_TIME_MS : OTHER_DAY_STALE_TIME_MS,
     gcTime: MATCHES_CACHE_MAX_AGE_MS,
+    refetchOnMount: 'always' as const,
   }
 }
 
