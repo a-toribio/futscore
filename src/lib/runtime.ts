@@ -1,6 +1,8 @@
+import { Capacitor } from '@capacitor/core'
+
 /** True cuando la app corre empaquetada con Capacitor (APK), donde no existe el proxy de Vite `/api/*`. */
 export function isNativeApp(): boolean {
-  return typeof window !== 'undefined' && 'Capacitor' in window
+  return typeof window !== 'undefined' && Capacitor.isNativePlatform()
 }
 
 /**
