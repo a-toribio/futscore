@@ -47,4 +47,22 @@ describe('matchTodopelotaEvent', () => {
       false,
     )
   })
+
+  it('excludes Disney+ from the available channels', () => {
+    const event = {
+      ...createEvent(''),
+      canales: [
+        { nombre: 'Disney+', calidad: '1080p', url: '/eventos.html?r=disney' },
+        {
+          nombre: 'Canal',
+          calidad: '720p',
+          url: '/eventos.html?r=aHR0cHM6Ly9leGFtcGxlLmNvbS9lbWJlZA',
+        },
+      ],
+    }
+
+    const result = matchTodopelotaEvent(createMatch(new Date().toISOString()), event)
+
+    expect(result.channels.map((channel) => channel.nombre)).toEqual(['Canal'])
+  })
 })

@@ -371,7 +371,10 @@ function sortChannels(canales: TodopelotaChannel[]): TodopelotaChannel[] {
   if (!canales || canales.length === 0) return []
 
   // Filtrar canales sin URL válida (evita "Falta el canal")
-  const validChannels = canales.filter((c) => Boolean(decodeRawTodopelotaUrl(c.url)))
+  const validChannels = canales.filter(
+    (c) =>
+      c.nombre.trim().toLowerCase() !== 'disney+' && Boolean(decodeRawTodopelotaUrl(c.url)),
+  )
 
   return validChannels
     .map((c, i) => ({
