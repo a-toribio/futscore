@@ -20,7 +20,7 @@ const TODOPELOTA_PROXY_URL = (import.meta.env.VITE_TODOPELOTA_PROXY_URL as strin
   .replace(/\/+$/, '')
 
 const TODOPELOTA_SCRIPT_ENDPOINTS = [
-  'https://todopelota.sbs/eventos.js',
+  'https://todopelota.li/eventos.js',
   'https://todopelota.ad/eventos.js',
 ]
 
@@ -372,20 +372,14 @@ export function matchTodopelotaEvent(
 function sortChannels(canales: TodopelotaChannel[]): TodopelotaChannel[] {
   if (!canales || canales.length === 0) return []
 
-  // Filtrar canales sin URL válida (evita "Falta el canal")
-  const validChannels = canales.filter(
-    (c) =>
-      c.nombre.trim().toLowerCase() !== 'disney+' && Boolean(decodeRawTodopelotaUrl(c.url)),
-  )
-
-  return validChannels
+  return canales
     .map((c, i) => ({
       channel: c,
       score:
         (c.nombre.toLowerCase().includes('recomendado') ? 100 : 0) +
         (c.calidad?.includes('1080') ? 50 : 0) +
         (c.calidad?.includes('720') ? 25 : 0) +
-        (validChannels.length - i),
+        (canales.length - i),
     }))
     .sort((a, b) => b.score - a.score)
     .map((item) => item.channel)
