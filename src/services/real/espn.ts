@@ -1279,6 +1279,15 @@ export function createEspnProvider({
       )
 
       const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      const espnResults = leagueCatalog.flatMap((league, index) =>
+        league.sources.espn && !isRfefLeague(league.id) ? [results[index]] : [],
+      )
+      const failedEspnResults = espnResults.filter(
+        (result): result is PromiseRejectedResult => result.status === 'rejected',
+      )
+      if (espnResults.length > 0 && failedEspnResults.length === espnResults.length) {
+        throw failedEspnResults[0].reason
+      }
       if (failures.length === results.length) {
         throw failures[0].reason
       }

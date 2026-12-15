@@ -1,6 +1,8 @@
 import clsx from 'clsx'
+import Hls from 'hls.js'
 import { useEffect, useRef, useState } from 'react'
 import {
+  decodeRawTodopelotaUrl,
   decodeTodopelotaUrl,
   hasTodopelotaProxy,
   type TodopelotaChannel,
@@ -26,9 +28,11 @@ export function TodopelotaPlayerModal({
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
   const loadedAtRef = useRef<number | null>(null)
 
   const activeChannel = channels[selectedIndex] ?? channels[0]
+  const isHlsStream = /\.m3u8(\?|$)/i.test(streamUrl)
 
   useEffect(() => {
     if (isOpen) {
@@ -45,10 +49,18 @@ export function TodopelotaPlayerModal({
     loadedAtRef.current = null
     setIsLoading(true)
     setError(null)
-    const resolved = decodeTodopelotaUrl(activeChannel.url, useProxy)
+    const resolved = activeChannel.isFta
+      ? (activeChannel.url
+          ? decodeRawTodopelotaUrl(activeChannel.url)
+          : activeChannel.officialUrl ?? '')
+      : decodeTodopelotaUrl(activeChannel.url, useProxy)
 
     if (resolved) {
       setStreamUrl(resolved)
+    } else if (activeChannel.officialUrl) {
+      setStreamUrl('')
+      setError('Esta cadena no tiene señal directa integrada. Puedes abrir su emisión oficial o probar otra señal arriba.')
+      setIsLoading(false)
     } else {
       setStreamUrl('')
       setError('Este canal no tiene señal asignada todavía. Prueba otra opción arriba.')
@@ -57,10 +69,46 @@ export function TodopelotaPlayerModal({
   }, [isOpen, activeChannel, useProxy])
 
   useEffect(() => {
-    if (!isOpen || !streamUrl || !isLoading) return
+    if (!isOpen || !streamUrl || !isLoading || isHlsStream) return
     const timer = window.setTimeout(() => setIsLoading(false), 6000)
     return () => window.clearTimeout(timer)
-  }, [isOpen, streamUrl, isLoading, reloadCount])
+  }, [isOpen, streamUrl, isLoading, isHlsStream, reloadCount])
+
+  useEffect(() => {
+    if (!isOpen || !streamUrl || !isHlsStream || !videoRef.current) return
+
+    const video = videoRef.current
+    let hls: Hls | null = null
+
+    const handleReady = () => {
+      setIsLoading(false)
+      video.play().catch(() => {})
+    }
+
+    if (Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: true })
+      hls.loadSource(streamUrl)
+      hls.attachMedia(video)
+      hls.on(Hls.Events.MANIFEST_PARSED, handleReady)
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) {
+          setIsLoading(false)
+          setError('No se pudo cargar la emisión en abierto (puede estar geobloqueada fuera de España o sin derechos web para este evento).')
+        }
+      })
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = streamUrl
+      video.addEventListener('loadedmetadata', handleReady)
+    } else {
+      setIsLoading(false)
+      setError('Este navegador no permite reproducir HLS directamente.')
+    }
+
+    return () => {
+      video.removeEventListener('loadedmetadata', handleReady)
+      hls?.destroy()
+    }
+  }, [isOpen, streamUrl, isHlsStream, reloadCount])
 
   const handleIframeLoad = () => {
     const now = Date.now()
@@ -134,7 +182,7 @@ export function TodopelotaPlayerModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {hasTodopelotaProxy && (
+            {hasTodopelotaProxy && !activeChannel.isFta && (
               <button
                 type="button"
                 onClick={() => {
@@ -245,19 +293,43 @@ export function TodopelotaPlayerModal({
 
           {error && (
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
-              <p className="text-sm text-red-400">{error}</p>
-              <button
-                type="button"
-                onClick={handleReload}
-                className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-500 cursor-pointer"
-              >
-                Reintentar
-              </button>
+              <p className="max-w-md text-sm text-red-400">{error}</p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {streamUrl && (
+                  <button
+                    type="button"
+                    onClick={handleReload}
+                    className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-500 cursor-pointer"
+                  >
+                    Reintentar
+                  </button>
+                )}
+                {activeChannel.officialUrl && (
+                  <a
+                    href={activeChannel.officialUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="rounded-lg border border-gray-700 bg-gray-800 px-4 py-2 text-sm font-medium text-gray-200 transition-colors hover:bg-gray-700 hover:text-white"
+                  >
+                    Abrir web oficial
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
-          {/* Sin sandbox para que funcionen las licencias DRM (error 232403) y el Referer original */}
-          {streamUrl && !error && (
+          {streamUrl && !error && isHlsStream && (
+            <video
+              key={`${streamUrl}-${reloadCount}`}
+              ref={videoRef}
+              controls
+              autoPlay
+              playsInline
+              className="absolute inset-0 h-full w-full bg-black"
+            />
+          )}
+
+          {streamUrl && !error && !isHlsStream && (
             <iframe
               key={`${streamUrl}-${reloadCount}`}
               src={streamUrl}

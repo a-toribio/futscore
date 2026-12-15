@@ -88,6 +88,17 @@ describe('createEspnProvider', () => {
     expect(maxConcurrentRequests).toBeLessThanOrEqual(12)
   })
 
+  it('propaga el fallo cuando todos los marcadores de ligas ESPN fallan', async () => {
+    const fetchFn: typeof fetch = async () => new Response('Access denied', { status: 403 })
+    const provider = createEspnProvider({
+      baseUrl: 'https://espn.test',
+      fetchFn,
+      now: () => new Date(2026, 11, 14, 12),
+    })
+
+    await expect(provider.getMatchesByDate({ date: '2026-12-14' })).rejects.toThrow('HTTP 403')
+  })
+
   it('incluye partidos del día local que ESPN publica en el marcador del día anterior', async () => {
     const kickoff = new Date(2026, 11, 14, 3, 7).toISOString()
     const requestedDates: string[] = []

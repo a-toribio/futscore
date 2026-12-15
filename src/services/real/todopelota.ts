@@ -4,6 +4,8 @@ export interface TodopelotaChannel {
   nombre: string
   calidad: string
   url: string // URL relativa: /eventos.html?r=...
+  isFta?: boolean
+  officialUrl?: string
 }
 
 export interface TodopelotaEvent {
@@ -390,16 +392,44 @@ function sortChannels(canales: TodopelotaChannel[]): TodopelotaChannel[] {
 }
 
 export async function getTodopelotaChannelsForMatch(match: Match): Promise<TodopelotaChannel[]> {
-  const events = await fetchTodopelotaEvents()
+  const [{ loadRealSpanishTvSchedule, findMatchInTvSchedule }, { resolveFreeToAirChannel }, events] =
+    await Promise.all([
+      import('@/lib/broadcasters'),
+      import('./freeToAir'),
+      fetchTodopelotaEvents(),
+    ])
 
+  const freeToAirChannels: TodopelotaChannel[] = []
+  try {
+    const schedule = await loadRealSpanishTvSchedule()
+    const found = findMatchInTvSchedule(match.homeTeam.name, match.awayTeam.name, schedule)
+    if (found) {
+      for (const broadcaster of found) {
+        if (!broadcaster.isFreeToAir || broadcaster.noTv) continue
+        const channel = resolveFreeToAirChannel(broadcaster.channel)
+        if (channel) freeToAirChannels.push(channel)
+      }
+    }
+  } catch {
+    // The TodoPelota fallback below remains available if the TV guide is unavailable.
+  }
+
+  let todoPelotaChannels: TodopelotaChannel[] = []
   for (const evento of events) {
     const { matched, channels } = matchTodopelotaEvent(match, evento)
     if (matched && channels.length > 0) {
-      return channels
+      todoPelotaChannels = channels
+      break
     }
   }
 
-  return []
+  const deduplicated = new Map<string, TodopelotaChannel>()
+  for (const channel of [...freeToAirChannels, ...todoPelotaChannels]) {
+    const key = `${normalizeTeamName(channel.nombre)}:${channel.url}:${channel.officialUrl ?? ''}`
+    if (!deduplicated.has(key)) deduplicated.set(key, channel)
+  }
+
+  return [...deduplicated.values()]
 }
 
 export async function getTodopelotaChannelForMatch(match: Match): Promise<TodopelotaChannel | null> {
