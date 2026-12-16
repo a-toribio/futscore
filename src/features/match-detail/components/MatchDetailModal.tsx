@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
+import { BackButton } from '@/components/ui/BackButton'
 import { LiveDot } from '@/components/ui/LiveDot'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { useMatchDetail } from '@/features/match-detail/hooks/useMatchDetail'
@@ -98,15 +99,14 @@ export function MatchDetailModal({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose, showPlayer])
 
-  // Prevenir scroll en el fondo cuando el modal está abierto
   useEffect(() => {
-    if (match) {
-      document.body.style.overflow = 'hidden'
-      return () => {
-        document.body.style.overflow = ''
-      }
+    if (!showPlayer) return
+
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = ''
     }
-  }, [match])
+  }, [showPlayer])
 
   if (!match) return null
 
@@ -115,21 +115,11 @@ export function MatchDetailModal({
 
   return (
     <>
-      <div
-        role="dialog"
-        aria-modal="true"
+      <section
         aria-labelledby="match-detail-title"
-        className="safe-area-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
+        className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-canvas"
       >
-        {/* Fondo clickeable para cerrar */}
-        <div
-          className="absolute inset-0"
-          aria-hidden="true"
-          onClick={onClose}
-        />
-
-        {/* Contenedor del Modal / Hoja inferior */}
-        <div className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-border bg-card shadow-2xl sm:rounded-2xl">
+        <div className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-canvas">
           {/* Barra superior de control */}
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/80 px-4 py-3">
             <button
@@ -169,14 +159,7 @@ export function MatchDetailModal({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-fg-muted transition-colors hover:bg-card-hover hover:text-fg cursor-pointer"
-                aria-label="Cerrar detalle"
-              >
-                ✕
-              </button>
+              <BackButton onClick={onClose} />
             </div>
           </div>
 
@@ -381,7 +364,7 @@ export function MatchDetailModal({
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Modal del reproductor integrado (solo se monta si existen canales) */}
       {tpChannels.length > 0 && (

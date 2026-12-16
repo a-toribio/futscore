@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { BackButton } from '@/components/ui/BackButton'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { FavoriteStar } from '@/features/favorites/FavoriteStar'
 import { useFavoritesStore } from '@/features/favorites/favoritesStore'
@@ -652,14 +653,6 @@ export function TeamModal({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [teamRef, onClose])
 
-  useEffect(() => {
-    if (!teamRef) return
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = ''
-    }
-  }, [teamRef])
-
   if (!teamRef) return null
 
   const team = profile?.team ?? teamRef.team
@@ -668,15 +661,11 @@ export function TeamModal({
   const standingsGroupCode = profile?.groupCode ?? findRfefClub(teamRef.team.id)?.groupCode
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <section
       aria-labelledby="team-modal-title"
-      className="safe-area-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
+      className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-canvas"
     >
-      <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
-
-      <div className="relative z-10 flex h-[90dvh] max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-border bg-canvas shadow-2xl sm:h-[85dvh] sm:rounded-2xl">
+      <div className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-canvas">
         {/* Cabecera del club o selección */}
         <div className="flex shrink-0 items-center gap-4 border-b border-border bg-gradient-to-b from-surface/70 to-card px-4 py-4">
           <TeamCrest team={team} size="lg" className="size-16 sm:size-20" />
@@ -704,14 +693,7 @@ export function TeamModal({
             )}
           </div>
           <FavoriteStar active={isFav} label={team.name} onToggle={() => toggleTeam(teamRef.team.id)} />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isNat ? 'Cerrar ficha de la selección' : 'Cerrar ficha del club'}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-fg-muted transition-colors hover:bg-card-hover hover:text-fg cursor-pointer"
-          >
-            ✕
-          </button>
+          <BackButton onClick={onClose} />
         </div>
 
         {/* Pestañas */}
@@ -821,6 +803,6 @@ export function TeamModal({
           </div>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

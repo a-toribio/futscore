@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BackButton } from '@/components/ui/BackButton'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { FavoriteStar } from '@/features/favorites/FavoriteStar'
 import { useFavoritesStore } from '@/features/favorites/favoritesStore'
@@ -82,15 +83,6 @@ export function StandingsModal({
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [openLeagueId, onClose])
-
-  useEffect(() => {
-    if (openLeagueId) {
-      document.body.style.overflow = 'hidden'
-      return () => {
-        document.body.style.overflow = ''
-      }
-    }
-  }, [openLeagueId])
 
   const standingsQuery = useStandings(openLeagueId, activeGroupCode)
   const matchesQuery = useLeagueMatches(openLeagueId, activeGroupCode)
@@ -188,15 +180,11 @@ export function StandingsModal({
   const pastGroups = groupMatchesByDateLabel(filteredPast)
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <section
       aria-labelledby="standings-modal-title"
-      className="safe-area-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
+      className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-canvas"
     >
-      <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
-
-      <div className="relative z-10 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-border bg-canvas shadow-2xl sm:rounded-2xl">
+      <div className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-canvas">
         {/* Cabecera */}
         <div className="flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -219,14 +207,7 @@ export function StandingsModal({
               className="mr-2"
             />
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar competición"
-            className="flex size-8 items-center justify-center rounded-lg border border-border bg-card text-fg-muted transition-colors hover:bg-card-hover hover:text-fg cursor-pointer"
-          >
-            ✕
-          </button>
+          <BackButton onClick={onClose} />
         </div>
 
         {/* Selector de grupos para 1ª RFEF, 2ª RFEF y 3ª RFEF */}
@@ -739,6 +720,6 @@ export function StandingsModal({
           </div>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

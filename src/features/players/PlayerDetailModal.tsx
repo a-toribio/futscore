@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, useRef, useState } from 'react'
+import { BackButton } from '@/components/ui/BackButton'
 import { PlayerAvatar } from '@/components/ui/PlayerAvatar'
 import { TeamCrest } from '@/components/ui/TeamCrest'
 import { useTabSwipe } from '@/hooks/useTabSwipe'
@@ -80,15 +81,6 @@ export function PlayerDetailModal({ playerRef, onClose, onOpenTeam }: PlayerDeta
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
-  useEffect(() => {
-    if (playerRef) {
-      document.body.style.overflow = 'hidden'
-      return () => {
-        document.body.style.overflow = ''
-      }
-    }
-  }, [playerRef])
-
   if (!playerRef) return null
 
   const p = playerRef.player
@@ -112,17 +104,11 @@ export function PlayerDetailModal({ playerRef, onClose, onOpenTeam }: PlayerDeta
   )
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <section
       aria-labelledby="player-detail-title"
-      className="safe-area-overlay fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs p-0 sm:items-center sm:p-4"
+      className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-canvas"
     >
-      {/* Fondo clickeable para cerrar */}
-      <div className="absolute inset-0" aria-hidden="true" onClick={onClose} />
-
-      {/* Contenedor del Modal */}
-      <div className="relative flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-border bg-card shadow-2xl sm:rounded-2xl">
+      <div className="flex min-h-[60dvh] w-full flex-col overflow-hidden bg-card">
         {/* Barra superior de control */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/80 px-4 py-3">
           <div className="flex items-center gap-2 min-w-0">
@@ -144,14 +130,7 @@ export function PlayerDetailModal({ playerRef, onClose, onOpenTeam }: PlayerDeta
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar ficha de jugador"
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-fg-muted transition-colors hover:bg-card-hover hover:text-fg cursor-pointer"
-          >
-            ✕
-          </button>
+          <BackButton onClick={onClose} />
         </div>
 
         {/* Cabecera / Hero del Jugador */}
@@ -560,6 +539,6 @@ export function PlayerDetailModal({ playerRef, onClose, onOpenTeam }: PlayerDeta
           </div>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

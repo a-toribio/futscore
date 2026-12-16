@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 import Hls from 'hls.js'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { CastButton } from '@/components/CastButton'
 import {
   decodeRawTodopelotaUrl,
   decodeTodopelotaUrl,
@@ -15,33 +16,114 @@ interface TodopelotaPlayerModalProps {
   matchTitle: string
 }
 
+const HOST_SCORE_STORAGE_KEY = 'futscore:tp-host-scores'
+
+function getChannelHost(channel: TodopelotaChannel): string {
+  const decoded = channel.url ? decodeRawTodopelotaUrl(channel.url) : ''
+  if (!decoded) return ''
+  try {
+    return new URL(decoded).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+function readHostScores(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(HOST_SCORE_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function updateHostScore(host: string, delta: number): void {
+  if (!host) return
+  try {
+    const scores = readHostScores()
+    const next = Math.max(-5, Math.min(5, (scores[host] ?? 0) + delta))
+    scores[host] = next
+    localStorage.setItem(HOST_SCORE_STORAGE_KEY, JSON.stringify(scores))
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function getChannelPriority(channel: TodopelotaChannel): number {
+  const decoded = channel.url ? decodeRawTodopelotaUrl(channel.url) : ''
+  if (decoded && /\.m3u8(\?|$)/i.test(decoded)) return 0
+  if (decoded) return 1
+  if (channel.officialUrl) return 2
+  return 3
+}
+
 export function TodopelotaPlayerModal({
   isOpen,
   onClose,
   channels,
   matchTitle,
 }: TodopelotaPlayerModalProps) {
+  const orderedChannels = useMemo(() => {
+    const usable = channels.filter((ch) => {
+      const decoded = ch.url ? decodeRawTodopelotaUrl(ch.url) : ''
+      return Boolean(decoded || ch.officialUrl)
+    })
+    const base = usable.length > 0 ? usable : channels
+    const hostScores = readHostScores()
+    return [...base].sort((a, b) => {
+      const prioDiff = getChannelPriority(a) - getChannelPriority(b)
+      if (prioDiff !== 0) return prioDiff
+      const scoreA = hostScores[getChannelHost(a)] ?? 0
+      const scoreB = hostScores[getChannelHost(b)] ?? 0
+      return scoreB - scoreA
+    })
+  }, [channels])
+
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [useProxy, setUseProxy] = useState(false)
   const [reloadCount, setReloadCount] = useState(0)
   const [streamUrl, setStreamUrl] = useState<string>('')
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [dismissedIframeNotice, setDismissedIframeNotice] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const loadedAtRef = useRef<number | null>(null)
+  const failedIndicesRef = useRef<Set<number>>(new Set())
 
-  const activeChannel = channels[selectedIndex] ?? channels[0]
+  const activeChannel = orderedChannels[selectedIndex] ?? orderedChannels[0]
   const isHlsStream = /\.m3u8(\?|$)/i.test(streamUrl)
+
+  const tryNextWorkingChannel = useCallback(
+    (failedIdx: number): boolean => {
+      failedIndicesRef.current.add(failedIdx)
+      const nextIdx = orderedChannels.findIndex(
+        (ch, idx) =>
+          !failedIndicesRef.current.has(idx) &&
+          Boolean(ch.url ? decodeRawTodopelotaUrl(ch.url) : ch.officialUrl),
+      )
+      if (nextIdx !== -1) {
+        loadedAtRef.current = null
+        setSelectedIndex(nextIdx)
+        setReloadCount(0)
+        return true
+      }
+      return false
+    },
+    [orderedChannels],
+  )
 
   useEffect(() => {
     if (isOpen) {
+      failedIndicesRef.current.clear()
       setSelectedIndex(0)
       setUseProxy(false)
       setReloadCount(0)
       loadedAtRef.current = null
     }
-  }, [isOpen, channels])
+  }, [isOpen, orderedChannels])
 
   useEffect(() => {
     if (!isOpen || !activeChannel) return
@@ -49,6 +131,7 @@ export function TodopelotaPlayerModal({
     loadedAtRef.current = null
     setIsLoading(true)
     setError(null)
+    setDismissedIframeNotice(false)
     const resolved = activeChannel.isFta
       ? (activeChannel.url
           ? decodeRawTodopelotaUrl(activeChannel.url)
@@ -70,9 +153,14 @@ export function TodopelotaPlayerModal({
 
   useEffect(() => {
     if (!isOpen || !streamUrl || !isLoading || isHlsStream) return
-    const timer = window.setTimeout(() => setIsLoading(false), 6000)
+    const timer = window.setTimeout(() => {
+      if (loadedAtRef.current === null && tryNextWorkingChannel(selectedIndex)) {
+        return
+      }
+      setIsLoading(false)
+    }, 6000)
     return () => window.clearTimeout(timer)
-  }, [isOpen, streamUrl, isLoading, isHlsStream, reloadCount])
+  }, [isOpen, streamUrl, isLoading, isHlsStream, reloadCount, selectedIndex, tryNextWorkingChannel])
 
   useEffect(() => {
     if (!isOpen || !streamUrl || !isHlsStream || !videoRef.current) return
@@ -92,6 +180,7 @@ export function TodopelotaPlayerModal({
       hls.on(Hls.Events.MANIFEST_PARSED, handleReady)
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal) {
+          if (tryNextWorkingChannel(selectedIndex)) return
           setIsLoading(false)
           setError('No se pudo cargar la emisión en abierto (puede estar geobloqueada fuera de España o sin derechos web para este evento).')
         }
@@ -108,7 +197,7 @@ export function TodopelotaPlayerModal({
       video.removeEventListener('loadedmetadata', handleReady)
       hls?.destroy()
     }
-  }, [isOpen, streamUrl, isHlsStream, reloadCount])
+  }, [isOpen, streamUrl, isHlsStream, reloadCount, selectedIndex, tryNextWorkingChannel])
 
   const handleIframeLoad = () => {
     const now = Date.now()
@@ -128,6 +217,7 @@ export function TodopelotaPlayerModal({
     loadedAtRef.current = null
     setIsLoading(true)
     setError(null)
+    setDismissedIframeNotice(false)
     setReloadCount((c) => c + 1)
   }
 
@@ -202,6 +292,34 @@ export function TodopelotaPlayerModal({
               </button>
             )}
 
+            {orderedChannels.length > 1 && (
+              <select
+                value={selectedIndex}
+                onChange={(e) => {
+                  const nextIdx = Number(e.target.value)
+                  const prevChannel = orderedChannels[selectedIndex]
+                  const nextChannel = orderedChannels[nextIdx]
+                  if (prevChannel && nextChannel && nextIdx !== selectedIndex) {
+                    updateHostScore(getChannelHost(prevChannel), -1)
+                    updateHostScore(getChannelHost(nextChannel), 1)
+                  }
+                  loadedAtRef.current = null
+                  setSelectedIndex(nextIdx)
+                  setReloadCount(0)
+                }}
+                aria-label="Seleccionar señal"
+                title="Cambiar señal"
+                className="h-8 max-w-[140px] sm:max-w-[190px] truncate rounded-lg border border-gray-700 bg-gray-800 px-2 text-xs font-medium text-gray-200 transition-colors hover:bg-gray-700 hover:text-white focus:outline-none focus:ring-1 focus:ring-green-500 cursor-pointer"
+              >
+                {orderedChannels.map((ch, idx) => (
+                  <option key={`${ch.nombre}-${idx}`} value={idx}>
+                    {ch.nombre}
+                    {ch.calidad ? ` (${ch.calidad})` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+
             <button
               type="button"
               onClick={handleReload}
@@ -243,35 +361,29 @@ export function TodopelotaPlayerModal({
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
             </button>
+
+            {/* Enviar a la televisión (Chromecast / DLNA). Solo con stream directo (HLS) */}
+            {streamUrl && !error && isHlsStream && (
+              <CastButton videoUrl={streamUrl} title={matchTitle} />
+            )}
+
           </div>
         </div>
 
-        {/* Selector de canales */}
-        {channels.length > 1 && (
-          <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-gray-800 bg-gray-900/90 px-4 py-2 [scrollbar-width:none]">
-            <span className="shrink-0 text-[11px] font-medium text-gray-400 mr-1">
-              Señal:
+        {/* Aviso no bloqueante cuando se reproduce mediante iframe (página web de terceros) */}
+        {streamUrl && !error && !isHlsStream && !dismissedIframeNotice && (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-500/20 bg-amber-950/40 px-4 py-1.5 text-xs text-amber-200">
+            <span>
+              Señal web protegida (pop-ups y anuncios bloqueados). Por seguridad, no se enviará a la TV.
             </span>
-            {channels.map((ch, idx) => (
-              <button
-                key={`${ch.nombre}-${idx}`}
-                type="button"
-                onClick={() => {
-                  loadedAtRef.current = null
-                  setSelectedIndex(idx)
-                  setReloadCount(0)
-                }}
-                className={clsx(
-                  'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
-                  idx === selectedIndex
-                    ? 'bg-green-600 text-white shadow-sm'
-                    : 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white',
-                )}
-              >
-                {ch.nombre}
-                {ch.calidad ? ` (${ch.calidad})` : ''}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => setDismissedIframeNotice(true)}
+              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+              aria-label="Ocultar aviso"
+            >
+              Ocultar
+            </button>
           </div>
         )}
 
@@ -281,6 +393,7 @@ export function TodopelotaPlayerModal({
           className="relative flex-1 min-h-0 w-full bg-black overflow-hidden"
           style={{ aspectRatio: '16/9' }}
         >
+
           {isLoading && !error && (
             <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/80 text-white">
               <svg className="animate-spin text-green-500" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -334,6 +447,10 @@ export function TodopelotaPlayerModal({
               key={`${streamUrl}-${reloadCount}`}
               src={streamUrl}
               title={`Reproductor en directo: ${matchTitle} - ${activeChannel.nombre}`}
+              // Sandbox restrictivo: bloquea descargas y navegación superior;
+              // allow-popups se mantiene porque varios reproductores lo requieren al pulsar Play
+              // (en Android, MainActivity bloquea los pop-ups y anuncios a nivel nativo).
+              sandbox="allow-same-origin allow-scripts allow-popups allow-presentation allow-autoplay allow-encrypted-media allow-fullscreen"
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
               allowFullScreen
               className="absolute inset-0 h-full w-full border-0"

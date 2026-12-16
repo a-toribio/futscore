@@ -3,23 +3,17 @@ import type { Match, Player, SearchResult, SquadPlayer, Team } from '@/types'
 import { NavigationContext, type NavigationApi } from './navigationContext'
 import { getUrlForStack, type NavEntry } from './navigationUrls'
 
-// Las vistas superpuestas se cargan bajo demanda
-const StandingsModal = lazy(() =>
-  import('@/features/leagues/StandingsModal').then((m) => ({ default: m.StandingsModal })),
-)
-const MatchDetailModal = lazy(() =>
-  import('@/features/match-detail/components/MatchDetailModal').then((m) => ({ default: m.MatchDetailModal })),
-)
-const PlayerDetailModal = lazy(() =>
-  import('@/features/players/PlayerDetailModal').then((m) => ({ default: m.PlayerDetailModal })),
-)
 const SearchModal = lazy(() =>
   import('@/features/search/SearchModal').then((m) => ({ default: m.SearchModal })),
 )
-const TeamModal = lazy(() => import('@/features/teams/TeamModal').then((m) => ({ default: m.TeamModal })))
 
 export function NavigationProvider({ children }: { children: ReactNode }) {
   const [stack, setStack] = useState<NavEntry[]>([])
+  const activePageIndex = stack.reduce(
+    (index, entry, currentIndex) => (entry.type === 'search' ? index : currentIndex),
+    -1,
+  )
+  const hasModalOnTop = stack.length > activePageIndex + 1
 
   // Sincronización con la History API del navegador y Capacitor (Android)
   useEffect(() => {
@@ -36,9 +30,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
-  // Bloqueo de scroll en el fondo cuando hay alguna vista abierta
+  // Bloquea el scroll del contenido solo cuando hay una vista superpuesta.
   useEffect(() => {
-    if (stack.length > 0) {
+    if (hasModalOnTop) {
       document.body.style.overflow = 'hidden'
     } else {
       document.body.style.overflow = ''
@@ -46,7 +40,7 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     return () => {
       document.body.style.overflow = ''
     }
-  }, [stack.length])
+  }, [hasModalOnTop])
 
   // Cierre de la vista superior delegando a history.back()
   const closeTop = useCallback(() => {
@@ -55,14 +49,25 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     }
   }, [stack.length])
 
+  const goHome = useCallback(() => {
+    history.replaceState({ __futscore: true, depth: 0 }, '', '/')
+    setStack([])
+  }, [])
+
   // Apertura de una nueva vista en la pila
   const pushEntry = useCallback((entry: NavEntry) => {
     setStack((prev) => {
       // Si venimos del buscador, sustituir la entrada del buscador por la nueva
+      const replacesSearch = prev.some((item) => item.type === 'search')
       const base = prev.filter((e) => e.type !== 'search')
       const next = [...base, entry]
       const url = getUrlForStack(next)
-      history.pushState({ __futscore: true, depth: next.length }, '', url)
+      const state = { __futscore: true, depth: next.length }
+      if (replacesSearch) {
+        history.replaceState(state, '', url)
+      } else {
+        history.pushState(state, '', url)
+      }
       return next
     })
   }, [])
@@ -113,8 +118,8 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const api = useMemo<NavigationApi>(
-    () => ({ openMatch, openLeague, openTeam, openPlayer, openSearch }),
-    [openMatch, openLeague, openTeam, openPlayer, openSearch],
+    () => ({ navigationStack: stack, activePageIndex, closeTop, goHome, openMatch, openLeague, openTeam, openPlayer, openSearch }),
+    [stack, activePageIndex, closeTop, goHome, openMatch, openLeague, openTeam, openPlayer, openSearch],
   )
 
   const handleSearchSelect = (result: SearchResult) => {
@@ -134,56 +139,6 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
           const handleClose = isTop ? closeTop : () => {}
 
           switch (entry.type) {
-            case 'match':
-              return (
-                <div key={`match-${entry.match?.id}-${index}`} style={{ position: 'relative', zIndex }}>
-                  <MatchDetailModal
-                    match={entry.match!}
-                    onClose={handleClose}
-                    onOpenStandings={(leagueId, highlightTeamIds) => api.openLeague(leagueId, highlightTeamIds)}
-                    onOpenTeam={(team, leagueId) => api.openTeam(team, leagueId)}
-                    onOpenPlayer={(p, team) => api.openPlayer(p, team, entry.match!.leagueId)}
-                  />
-                </div>
-              )
-            case 'team':
-              return (
-                <div key={`team-${entry.teamRef?.team.id}-${index}`} style={{ position: 'relative', zIndex }}>
-                  <TeamModal
-                    teamRef={entry.teamRef!}
-                    onClose={handleClose}
-                    onSelectMatch={(m) => api.openMatch(m)}
-                    onSelectPlayer={(p) => api.openPlayer(p, entry.teamRef!.team, entry.teamRef!.leagueId)}
-                    onOpenTeam={(team, leagueId) => api.openTeam(team, leagueId)}
-                    onOpenLeague={(leagueId, highlightTeamIds) => api.openLeague(leagueId, highlightTeamIds)}
-                  />
-                </div>
-              )
-            case 'player':
-              return (
-                <div
-                  key={`player-${entry.playerRef?.player.id || entry.playerRef?.player.name}-${index}`}
-                  style={{ position: 'relative', zIndex }}
-                >
-                  <PlayerDetailModal
-                    playerRef={entry.playerRef!}
-                    onClose={handleClose}
-                    onOpenTeam={(team, leagueId) => api.openTeam(team, leagueId)}
-                  />
-                </div>
-              )
-            case 'league':
-              return (
-                <div key={`league-${entry.leagueId}-${index}`} style={{ position: 'relative', zIndex }}>
-                  <StandingsModal
-                    openLeagueId={entry.leagueId!}
-                    highlightTeamIds={entry.highlightTeamIds}
-                    onClose={handleClose}
-                    onSelectMatch={(m) => api.openMatch(m)}
-                    onOpenTeam={(team, leagueId) => api.openTeam(team, leagueId)}
-                  />
-                </div>
-              )
             case 'search':
               return (
                 <div key={`search-${index}`} style={{ position: 'relative', zIndex }}>

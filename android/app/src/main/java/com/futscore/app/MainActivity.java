@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.os.Message;
 import android.webkit.PermissionRequest;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
@@ -12,9 +13,13 @@ import com.getcapacitor.BridgeWebChromeClient;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    private volatile String lastDetectedM3u8Url;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(AppUpdaterPlugin.class);
+        registerPlugin(CastPlugin.class);
+        AdBlocker.init();
         super.onCreate(savedInstanceState);
 
         if (bridge != null && bridge.getWebView() != null) {
@@ -22,6 +27,7 @@ public class MainActivity extends BridgeActivity {
 
             // Intercepta window.open() y enlaces target="_blank" para descartarlos
             webView.getSettings().setSupportMultipleWindows(true);
+            webView.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
 
             webView.setWebChromeClient(new BridgeWebChromeClient(bridge) {
                 @Override
@@ -41,8 +47,31 @@ public class MainActivity extends BridgeActivity {
 
             webView.setWebViewClient(new BridgeWebViewClient(bridge) {
                 @Override
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    if (request != null && request.getUrl() != null) {
+                        String url = request.getUrl().toString();
+
+                        // Bloquear publicidad y scripts de pop-under antes de que carguen
+                        if (AdBlocker.isAdUrl(url)) {
+                            return AdBlocker.emptyResponse();
+                        }
+
+                        // Guardar el ultimo flujo de video detectado (para DLNA)
+                        if (url.contains(".m3u8")) {
+                            lastDetectedM3u8Url = url;
+                        }
+                    }
+                    return super.shouldInterceptRequest(view, request);
+                }
+
+                @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     Uri targetUrl = request.getUrl();
+
+                    // Bloquear siempre redirecciones a dominios de anuncios/pop-ups
+                    if (targetUrl != null && AdBlocker.isAdUrl(targetUrl.toString())) {
+                        return true;
+                    }
 
                     // Bloquear navegaciones iniciadas por el usuario dentro de iframes.
                     if (!request.isForMainFrame()) {

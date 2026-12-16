@@ -263,6 +263,26 @@ const CLUB_NOISE_WORDS = new Set([
   'deportivo',
 ])
 
+const TEAM_TOKEN_ALIASES: Record<string, string> = {
+  ittifaq: 'ettifaq',
+  qadisiyah: 'qadsiah',
+  qadisiya: 'qadsiah',
+  qadisiyyah: 'qadsiah',
+  quadisiya: 'qadsiah',
+  quadisiyah: 'qadsiah',
+  taawon: 'taawoun',
+  feiha: 'fayha',
+  akhdoud: 'okhdood',
+  wahda: 'wehda',
+  hazm: 'hazem',
+  ahly: 'ahli',
+  dhamk: 'damac',
+  shabaab: 'shabab',
+  khulood: 'kholood',
+  orubah: 'orobah',
+  raid: 'raed',
+}
+
 function tokenizeTeamName(name: string): string[] {
   return name
     .normalize('NFD')
@@ -271,6 +291,28 @@ function tokenizeTeamName(name: string): string[] {
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((w) => w.length > 0 && !CLUB_NOISE_WORDS.has(w))
+    .map((w) => TEAM_TOKEN_ALIASES[w] ?? w)
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  const m = a.length
+  const n = b.length
+  const dp = Array.from({ length: n + 1 }, (_, j) => j)
+
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0]
+    dp[0] = i
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j]
+      dp[j] =
+        a[i - 1] === b[j - 1]
+          ? prev
+          : 1 + Math.min(prev, dp[j], dp[j - 1])
+      prev = temp
+    }
+  }
+
+  return dp[n]
 }
 
 function normalizeTeamName(name: string): string {
@@ -309,6 +351,10 @@ function teamNamesMatch(
   const common = tokens1.filter((t) => tokens2.includes(t))
   if (common.length >= 2) return true
   if (common.some((t) => t.length >= 5)) return true
+
+  if (norm1.length >= 6 && norm2.length >= 6 && levenshteinDistance(norm1, norm2) <= 1) {
+    return true
+  }
 
   return false
 }

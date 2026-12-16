@@ -47,4 +47,27 @@ describe('matchTodopelotaEvent', () => {
       false,
     )
   })
+
+  it('matches Saudi Pro League teams despite Arabic transliteration variants', () => {
+    const kickoff = new Date(Date.now() + 60 * 60 * 1000)
+    const sourceClock = new Date(kickoff.getTime() + 60 * 60 * 1000)
+    const hora = `${String(sourceClock.getUTCHours()).padStart(2, '0')}:${String(
+      sourceClock.getUTCMinutes(),
+    ).padStart(2, '0')}`
+
+    const saudiMatch: Match = {
+      ...createMatch(kickoff.toISOString()),
+      leagueId: 'ksa1',
+      homeTeam: { id: 'team-1', name: 'Al Ahli', shortName: 'AHL' },
+      awayTeam: { id: 'team-2', name: 'Al Ettifaq', shortName: 'ETT' },
+    }
+    const saudiEvent = {
+      clase: 'ARA',
+      titulo: 'Liga Profesional Saudí: Al-Ahli vs Al Ittifaq',
+      hora,
+      canales: [{ nombre: 'Canal', calidad: '720p', url: '/eventos.html?r=abc' }],
+    }
+
+    expect(matchTodopelotaEvent(saudiMatch, saudiEvent).matched).toBe(true)
+  })
 })
